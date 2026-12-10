@@ -16,8 +16,9 @@ export function createHUD(){
    // wx safeArea can span the entire landscape display even when the simulator
    // overlays a notch or a rotated capsule. Keep extra clearance in that case.
    const edge=widePhone?36:0, cap=widePhone?84:0;
-   const L=16+Math.max(edge,num(safe.left))/scale,R=w-16-Math.max(edge,num(safe.right))/scale,T=Math.max(14,num(safe.top)/scale),B=h-Math.max(16,num(safe.bottom)/scale);
-   const textX=16+Math.max(cap,num(safe.left))/scale, toolsR=w-12-Math.max(widePhone?62:0,num(safe.right))/scale;
+   const L=16+Math.max(edge,num(safe.left))/scale,R=w-16-Math.max(edge,num(safe.right))/scale,T=Math.max(14,num(safe.rideTop??safe.top)/scale),B=h-Math.max(16,num(safe.bottom)/scale);
+   const textX=16+Math.max(cap,num(safe.left))/scale;
+   let toolsR=w-(Math.max(18,num(safe.right))+3)/scale;
    const reg=(id,x,y,w,h)=>{if(id)hits.push({id,x:x*scale,y:y*scale,w:w*scale,h:h*scale});};
    const path=(x,y,w,h,r)=>{r=Math.min(r,w/2,h/2);c.beginPath();c.moveTo(x+r,y);c.lineTo(x+w-r,y);c.quadraticCurveTo(x+w,y,x+w,y+r);c.lineTo(x+w,y+h-r);c.quadraticCurveTo(x+w,y+h,x+w-r,y+h);c.lineTo(x+r,y+h);c.quadraticCurveTo(x,y+h,x,y+h-r);c.lineTo(x,y+r);c.quadraticCurveTo(x,y,x+r,y);c.closePath();};
    const box=(x,y,w,h,r=17,kind='glass')=>{path(x,y,w,h,r);const g=c.createLinearGradient(x,y,x+w*.3,y+h);if(kind==='gold'){g.addColorStop(0,'#ffd27a');g.addColorStop(1,'#ffab5e');}else if(kind==='soft'){g.addColorStop(0,'rgba(140,240,225,.23)');g.addColorStop(1,'rgba(45,164,170,.12)');}else{g.addColorStop(0,'rgba(34,46,71,.77)');g.addColorStop(1,'rgba(12,16,29,.78)');}c.fillStyle=g;c.fill();c.lineWidth=1;c.strokeStyle='rgba(228,240,255,.2)';c.stroke();};
@@ -33,7 +34,15 @@ export function createHUD(){
     txt(v,x,y,n,white,a,true);c.restore();
    };
    // The three groups share one centreline; compact horizontally, never wrap.
-   const headTop=Math.max(8,num(safe.top)/scale,T-6),cy=headTop+17;
+   let headTop=Math.max(6/scale,num(safe.top)/scale);
+   const capsule=safe.capsule;
+   const capsuleAtRight=capsule?.left>W/2&&capsule?.right<=W+2&&capsule?.bottom<=H&&capsule?.bottom>capsule?.top;
+   if(capsuleAtRight&&(headTop+36)*scale>capsule.top-2&&headTop*scale<capsule.bottom+4){
+    const beside=(capsule.left-6)/scale;
+    if(beside>=textX+368)toolsR=Math.min(toolsR,beside);
+    else headTop=(capsule.bottom+5)/scale;
+   }
+   const cy=headTop+17;
    outline(Math.round(num(s.speed))+' km/h',textX,headTop+8,17,.83);
    outline((num(s.distance)/1000).toFixed(2)+' km',textX,headTop+25,12,.75);
 

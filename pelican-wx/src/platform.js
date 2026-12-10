@@ -14,7 +14,7 @@ const nodes=new Map();
 const events=eventMap();
 const metrics = ()=> {
  const w=wx.getWindowInfo?.()||wx.getSystemInfoSync();
- return {width:w.windowWidth||w.screenWidth,height:w.windowHeight||w.screenHeight,dpr:w.pixelRatio||1,safe:w.safeArea};
+ return {width:w.windowWidth||w.screenWidth,height:w.windowHeight||w.screenHeight,dpr:w.pixelRatio||1,safe:w.safeArea,statusBar:w.statusBarHeight,screenTop:w.screenTop,fullHeight:w.screenHeight};
 };
 export function makeCanvas(width=1,height=1){
  if(!wx.createOffscreenCanvas)throw Error('需要支持 2D OffscreenCanvas 的微信基础库');

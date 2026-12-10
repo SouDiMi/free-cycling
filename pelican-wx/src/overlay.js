@@ -4,6 +4,8 @@ import {createHUD} from './hud.js';
 
 export function createOverlay(renderer, bridge){
  const hud=createHUD(), hudCanvas=makeCanvas(1,1);
+ let localPreview=false;
+ try{localPreview=wx.getSystemInfoSync?.()?.host?.appId==='touristappid';}catch{}
  const ctx=hudCanvas.getContext('2d');
  const texture=new THREE.CanvasTexture(hudCanvas);texture.colorSpace=THREE.SRGBColorSpace;
  const hudScene=new THREE.Scene(),hudCamera=new THREE.OrthographicCamera(-1,1,1,-1,0,1);
@@ -55,10 +57,16 @@ export function createOverlay(renderer, bridge){
  wx.onTouchEnd(e=>touch('up',e));wx.onTouchCancel?.(e=>touch('cancel',e));
  wx.onHide?.(()=>{down.clear();for(const k of holding)bridge.action(k,false);});
  return function draw(){
-  const {width,height,safe}=adapter.metrics(), now=Date.now();
+  const {width,height,safe,statusBar,screenTop,fullHeight}=adapter.metrics(), now=Date.now();
   if(force||now-last>95||lastW!==width||lastH!==height){
    if(lastW!==width||lastH!==height){hudCanvas.width=width;hudCanvas.height=height;lastW=width;lastH=height;}
-   const inset=safe?{left:Math.max(0,safe.left||0),top:Math.max(0,safe.top||0),right:Math.max(0,width-(safe.right||width)),bottom:Math.max(0,height-(safe.bottom||height))}:undefined;
+   // The tourist simulator reports a portrait status bar across a landscape
+   // canvas. Reclaim it only in that known local preview and avoid the capsule.
+   let capsule;try{capsule=wx.getMenuButtonBoundingClientRect?.();}catch{}
+   const fauxPortraitInset=localPreview&&width>height&&width===(safe?.right||0)&&!safe?.left&&
+     screenTop===0&&fullHeight===height&&safe?.top===statusBar&&statusBar>=36&&statusBar<=50&&capsule?.top>=statusBar;
+   const inset={left:Math.max(0,safe?.left||0),top:fauxPortraitInset?0:Math.max(0,safe?.top||0),rideTop:Math.max(0,safe?.top||0),
+    right:Math.max(0,width-(safe?.right||width)),bottom:Math.max(0,height-(safe?.bottom||height)),capsule};
    ctx.clearRect(0,0,width,height);hud.draw(ctx,width,height,bridge.state(),inset);texture.needsUpdate=true;last=now;force=false;
   }
   const clear=renderer.autoClear;renderer.autoClear=false;renderer.setRenderTarget(null);renderer.render(hudScene,hudCamera);renderer.autoClear=clear;if(shotQueued)capture();
