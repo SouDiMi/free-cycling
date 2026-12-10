@@ -1,0 +1,17 @@
+{
+  "platform": "wechatgame",
+  "outputName": "wechatgame",
+  "debug": false,
+  "startScene": "ccd8235b-fdec-4447-b706-c82fc9bf784b",
+  "scenes": [
+    {
+      "url": "db://assets/Main.scene",
+      "uuid": "ccd8235b-fdec-4447-b706-c82fc9bf784b"
+    }
+  ],
+  "packages": {
+    "wechatgame": {
+      "orientation": "landscape"
+    }
+  }
+}

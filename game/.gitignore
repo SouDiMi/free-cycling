@@ -1,0 +1,13 @@
+# Creator generated data and machine-local workspace state
+/build/
+/library/
+/temp/
+/profiles/
+/local/
+/node_modules/
+/native/engine/
+/.cache/
+*.log
+
+/.weixin-minigame-helper/
+/settings/v2/packages/information.json

@@ -1,0 +1,73 @@
+[
+  {
+    "__type__": "cc.SceneAsset",
+    "_name": "Main",
+    "scene": {
+      "__id__": 1
+    }
+  },
+  {
+    "__type__": "cc.Scene",
+    "_name": "Main",
+    "_parent": null,
+    "_children": [
+      {
+        "__id__": 2
+      }
+    ],
+    "_active": true,
+    "_components": [],
+    "_globals": {
+      "__id__": 4
+    },
+    "autoReleaseAssets": false,
+    "_id": "ccd8235b-fdec-4447-b706-c82fc9bf784b"
+  },
+  {
+    "__type__": "cc.Node",
+    "_name": "Windring Valley",
+    "_parent": {
+      "__id__": 1
+    },
+    "_children": [],
+    "_active": true,
+    "_components": [
+      {
+        "__id__": 3
+      }
+    ],
+    "_lpos": {
+      "__type__": "cc.Vec3",
+      "x": 0,
+      "y": 0,
+      "z": 0
+    },
+    "_lrot": {
+      "__type__": "cc.Quat",
+      "x": 0,
+      "y": 0,
+      "z": 0,
+      "w": 1
+    },
+    "_lscale": {
+      "__type__": "cc.Vec3",
+      "x": 1,
+      "y": 1,
+      "z": 1
+    },
+    "_layer": 1073741824,
+    "_id": "WindringWorldRoot"
+  },
+  {
+    "__type__": "a37b6bSba9LpLCgd4iFyZoR",
+    "_name": "",
+    "node": {
+      "__id__": 2
+    },
+    "_enabled": true,
+    "_id": "WindringRideWorld"
+  },
+  {
+    "__type__": "cc.SceneGlobals"
+  }
+]
