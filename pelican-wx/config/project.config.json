@@ -1,0 +1,11 @@
+{
+  "compileType": "game",
+  "projectname": "pelican-wx-reference",
+  "appid": "touristappid",
+  "miniprogramRoot": "./",
+  "setting": {
+    "urlCheck": true,
+    "es6": false,
+    "minified": false
+  }
+}
