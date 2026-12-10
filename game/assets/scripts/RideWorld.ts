@@ -1,4 +1,5 @@
-import { _decorator, Component, Node, Vec3, Quat, Camera, Color, Layers, MeshRenderer, Material, primitives, utils, Mesh, Canvas, UITransform, Label, Graphics, input, Input, KeyCode, EventKeyboard, sys, view, ResolutionPolicy, game, Game, director } from 'cc';
+import { _decorator, Component, Node, Vec3, Quat, Camera, Color, Layers, MeshRenderer, Material, primitives, utils, Mesh, Canvas, UITransform, Label, Graphics, input, Input, KeyCode, EventKeyboard, EventTouch, sys, view, ResolutionPolicy, game, Game, director } from 'cc';
+import {createPressGate} from './pressGate';
 import {createRideState,stepRide} from './core/riding';
 import {sampleRoute,ROUTE_LENGTH} from './core/route';
 const {ccclass}=_decorator;
@@ -56,7 +57,15 @@ export class RideWorld extends Component {
  const cn=this.nodeAt(canvas,'HUD camera',V(0,0,1000));let camera=cn.addComponent(Camera);camera.projection=Camera.ProjectionType.ORTHO;camera.orthoHeight=270;camera.visibility=Layers.Enum.UI_2D;camera.clearFlags=Camera.ClearFlag.DEPTH_ONLY;camera.priority=10;camera.far=2000;cc.cameraComponent=camera;
  const panel=(x:number,y:number,w:number,h:number,name:string,action?:()=>void,hold?:string)=>{let n=this.nodeAt(canvas,name,V(x,y,0));n.layer=Layers.Enum.UI_2D;n.addComponent(UITransform).setContentSize(w,h);let g=n.addComponent(Graphics);g.fillColor=new Color(31,52,53,218);g.roundRect(-w/2,-h/2,w,h,8);g.fill();
  let l=this.nodeAt(n,'Text');l.layer=Layers.Enum.UI_2D;l.addComponent(UITransform).setContentSize(w,h);let label=l.addComponent(Label);label.fontSize=18;label.lineHeight=24;label.string=name;label.color=new Color(249,244,221,255);
- if(hold){n.on(Node.EventType.TOUCH_START,()=>this.held.add(hold));n.on(Node.EventType.TOUCH_END,()=>this.held.delete(hold));n.on(Node.EventType.TOUCH_CANCEL,()=>this.held.delete(hold));}else if(action)n.on(Node.EventType.TOUCH_END,()=>{action();this.labels();});return label;};
+ if(hold){n.on(Node.EventType.TOUCH_START,()=>this.held.add(hold));n.on(Node.EventType.TOUCH_END,()=>this.held.delete(hold));n.on(Node.EventType.TOUCH_CANCEL,()=>this.held.delete(hold));}else if(action){
+ // The WeChat preview bridge can follow a real touch with a synthetic mouse-tap pair.
+ // Use the first down edge; discard only an immediate, near-identical echo after release.
+ const gate=createPressGate();
+ n.on(Node.EventType.TOUCH_START,(ev:EventTouch)=>{const pos=ev.getUILocation();
+ if(gate.begin(Date.now(),pos.x,pos.y)){action();this.labels();}});
+ const release=(ev:EventTouch)=>{const pos=ev.getUILocation();gate.release(Date.now(),pos.x,pos.y);};
+ n.on(Node.EventType.TOUCH_END,release);n.on(Node.EventType.TOUCH_CANCEL,release);
+ }return label;};
  this.title=panel(-300,238,328,44,'风鸣谷');this.toggle=panel(140,238,160,44,'默认巡航',()=>this.flip());panel(278,238,102,44,'切镜 C',()=>this.mode=(this.mode+1)%3);panel(401,238,110,44,'重来 R',()=>this.reset());
  this.info=panel(0,-164,510,38,'');panel(-405,-226,106,62,'左 A',undefined,'left');panel(-285,-226,106,62,'右 D',undefined,'right');panel(0,-226,128,56,'暂停 P',()=>this.pause());panel(280,-226,112,62,'制动 S',undefined,'brake');panel(410,-226,112,62,'踩踏 W',undefined,'pedal');}
  private labels(){if(!this.toggle)return;const t=sampleRoute(this.s.distance);this.toggle.string='默认巡航：'+(this.cruise?'开':'关');this.title.string=['01   草甸起步','02   岩壁穿行','03   风环观景'][t.segment]+'    '+Math.floor(this.s.distance)+' / '+ROUTE_LENGTH+' m';this.info.string=this.finished?'已抵达观景台 · 可切镜观景，按 R 重来':this.paused?'已暂停 · 点暂停或按 P 继续':(!this.s.started?'按 W 或点住「踩踏」出发':this.s.pedaling?'踩踏':'惯性滑行')+'    '+(this.s.speed*3.6).toFixed(1)+' km/h';}

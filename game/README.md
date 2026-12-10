@@ -27,7 +27,19 @@ minigame-helper preview start --project "$PWD\build\wechatgame"
 在仓库根目录执行：
 
 ```powershell
-node --test game/tests/riding.test.mjs game/tests/route.test.mjs
+node --test game/tests/riding.test.mjs game/tests/route.test.mjs game/tests/press-gate.test.mjs
 ```
 
 测试覆盖巡航默认值、刹车优先、滑行与复踩、人车模拟边界、路线高程与揭景。Node 测试不能替代真实渲染、触屏或原生构建验收。具体实现与实测记录见 [ERD](../ERD.md)。
+
+### Windows 原生包（本轮未通过）
+
+本机 Cocos 原生构建尚缺 Visual Studio 2022 C++ 工具链和 Windows SDK。等工具链可用后，在 Cocos Creator 3.8.8 中选 Windows x64，也可用以下命令生成工程并编译；这两个命令在本轮未验证成功：
+
+```powershell
+$env:CMAKE_GENERATOR = "Visual Studio 17 2022"
+& $creator --project "$PWD" --build "configPath=$PWD\build-config\windows.json;outputName=windows-vs2022"
+& $creator --project "$PWD" --build "configPath=$PWD\build-config\windows.json;outputName=windows-vs2022;stage=make"
+```
+
+本轮不要用 `build/windows` 下的中间文件当作可执行包，日常试玩用上面的 `Play-Windows.cmd`。首次启动若没有浏览器包，请先构建 Web Desktop。
