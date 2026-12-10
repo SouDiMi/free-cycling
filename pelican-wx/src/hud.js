@@ -1,4 +1,4 @@
-const CAMS=['自由环绕','追随','侧面跟拍','电影运镜','鹈鹕视角'];
+const CAMS=['环绕','追随','侧拍','运镜','第一视角'];
 const IDS=['orbit','chase','side','cine','pov'];
 const white='#eef4ff',dim='#b6c2d7',gold='#ffd27a';
 const num=(x,d=0)=>Number.isFinite(Number(x))?Number(x):d;
@@ -35,27 +35,47 @@ export function createHUD(){
    const tools=[['shot','▣',s.canShot],['mute','♫',true],['share','↗',s.canShare],[null,'⛶',false],['settings','⚙',true],['help','？',true]];
    const toolW=small?35:40,tx=toolsR-toolW*tools.length-12;box(tx,T,toolsR-tx,48);
    tools.forEach(([id,label,on],i)=>{const x=tx+6+toolW*i;button(on?id:null,label,x,T+5,toolW,38);if(id==='mute'&&s.muted)line(x+8,T+34,x+toolW-8,T+13,'#ff5a6e',2);});
-   const cw=Math.min(356,R-L),cx=small?L:(L+R-cw)/2,cy=small?T+56:T, cameraW=small?R-L:cw;
-   box(cx,cy,cameraW,37,13);CAMS.forEach((v,i)=>{let x=cx+4+i*(cameraW-8)/5;button('camera'+i,v,x,cy+4,(cameraW-8)/5-2,29,i===camera);});
-   const dh=small?111:146,dw=small?207:272;box(L,B-dh,dw,dh);
-   const gx=L+(small?48:73),gy=B-dh/2,r=small?35:52;
-   const arc=(end,color)=>{c.beginPath();c.arc(gx,gy,r,Math.PI*.75,end);c.strokeStyle=color;c.lineWidth=small?7:9;c.lineCap='round';c.stroke();};
-   const speed=num(s.speed);arc(2.25*Math.PI,'rgba(255,255,255,.15)');if(speed>0){const g=c.createLinearGradient(gx-r,gy-r,gx+r,gy+r);g.addColorStop(0,'#3fd0c9');g.addColorStop(.6,'#ffc27a');g.addColorStop(1,'#ff5a6e');arc((.75+1.5*limit(speed/65,0,1))*Math.PI,g);}
-   txt(Math.round(speed),gx,gy-8,small?29:36,white,'center',true);txt('KM/H',gx,gy+16,11,dim,'center');
-   [['踏频',Math.round(num(s.cadence))+' rpm'],['档位',num(s.gear,3)+'/5'],['里程',(num(s.distance)/1000).toFixed(2)+' km'],['镜头',CAMS[camera]]].forEach(([k,v],i)=>{const y=B-dh/2-27+i*18;txt(k,L+(small?100:142),y,12,dim);txt(v,L+dw-13,y,13,white,'right',true);});
-   const sw=small?150:228,sy=B-(small?82:100),sx=R-sw;
-   box(sx,sy,sw,B-sy);icon('fish',sx+31,sy+23);txt(num(s.fish),sx+52,sy+23,31,gold,'left',true);txt('成就',R-14,sy+14,12,dim,'right');txt((Array.isArray(s.achievements)?s.achievements.length:num(s.achievements))+'/14',R-14,sy+31,14,white,'right',true);
-   const x0=sx+16, x1=R-83,ty=B-22;
-   line(x0,ty,x1,ty,'rgba(255,255,255,.21)',3);const knob=x0+limit(clock/24,0,1)*(x1-x0);line(x0,ty,knob,ty,gold,3);c.beginPath();c.arc(knob,ty,5,0,2*Math.PI);c.fillStyle=gold;c.fill();
-   slider={x:x0*scale,w:(x1-x0)*scale};reg('timeSet',x0-3,ty-12,x1-x0+6,24);
-   txt(str,R-41,ty,13,white,'right',true);button('timeFlow',s.timeFlow===false?'▷':'⏯',R-35,ty-14,24,28,!!s.timeFlow);
-   const rt=Math.max(cy+45,B-(small?187:214)),sz=small?55:72,ss=small?41:60,gap=8;
+   const cameraW=Math.min(small?278:290,R-L),cx=(L+R-cameraW)/2,cy=small?T+58:T+4;
+   box(cx,cy,cameraW,28,14);
+   const cell=(cameraW-8)/5;
+   CAMS.forEach((v,i)=>{const x=cx+4+i*cell,on=i===camera;
+    if(on)box(x+2,cy+3,cell-4,22,11,'gold');
+    txt(v,x+cell/2,cy+14,11,on?'#1a1206':white,'center',on);
+    reg('camera'+i,x,cy-5,cell,38);
+   });
+   const dh=small?73:86,dw=small?146:171;
+   box(L,B-dh,dw,dh,13);
+   const gx=L+(small?37:43),gy=B-dh/2,r=small?25:30;
+   const arc=(end,color)=>{c.beginPath();c.arc(gx,gy,r,Math.PI*.75,end);c.strokeStyle=color;c.lineWidth=4;c.lineCap='round';c.stroke();};
+   const speed=num(s.speed);arc(2.25*Math.PI,'rgba(255,255,255,.16)');
+   if(speed>0)arc((.75+1.5*limit(speed/65,0,1))*Math.PI,'#77e5dd');
+   txt(Math.round(speed),gx,gy-3,small?23:27,white,'center',true);
+   txt('km/h',gx,gy+14,9,dim,'center');
+   [['挡位',num(s.gear,3)+'/5'],['里程',(num(s.distance)/1000).toFixed(2)+' km']].forEach(([k,v],i)=>{
+    const y=gy-10+i*20;txt(k,L+(small?73:85),y,10,dim);txt(v,L+dw-9,y,11,white,'right',true);
+   });
+   const sw=small?127:149,sy=B-(small?61:68),sx=R-sw;
+   box(sx,sy,sw,B-sy,13);
+   c.save();c.translate(sx+18,sy+17);c.scale(.57,.57);icon('fish',0,0);c.restore();
+   txt(num(s.fish),sx+29,sy+17,13,gold,'left',true);
+   txt('成就 '+(Array.isArray(s.achievements)?s.achievements.length:num(s.achievements))+'/14',R-10,sy+17,11,dim,'right');
+   const x0=sx+11,x1=R-65,ty=B-18;
+   line(x0,ty,x1,ty,'rgba(255,255,255,.24)',2);const knob=x0+limit(clock/24,0,1)*(x1-x0);
+   line(x0,ty,knob,ty,gold,2);c.beginPath();c.arc(knob,ty,3.5,0,2*Math.PI);c.fillStyle=gold;c.fill();
+   slider={x:x0*scale,w:(x1-x0)*scale};reg('timeSet',x0-4,ty-12,x1-x0+8,24);
+   txt(str,R-31,ty,10,white,'right',true);
+   if(s.timeFlow)box(R-25,ty-8,16,16,6,'soft');
+   txt(s.timeFlow===false?'▶':'Ⅱ',R-17,ty,10,s.timeFlow?gold:white,'center',true);
+   reg('timeFlow',R-29,ty-14,28,28);
+   // Anchor ride controls to the same grid as before; only the HUD cards shrink.
+   const controlTop=small?T+56:T,controlDash=small?111:146;
+   const rt=Math.max(controlTop+45,B-(small?187:214)),sz=small?55:72,ss=small?41:60,gap=8;
    const rty=rt+sz+ss+gap>B-91?B-91-sz-ss-gap:rt;
-   const first=Math.max(cy+41,rty),second=Math.max(cy+44,Math.min(B-dh-6-sz,first+ss+gap));
+   const first=Math.max(controlTop+41,rty),second=Math.max(controlTop+44,Math.min(B-controlDash-6-sz,first+ss+gap));
    button('steerLeft','◀',L,second,sz,sz,s.held==='steerLeft',sz/2);button('steerRight','▶',L+sz+gap,second,sz,sz,s.held==='steerRight',sz/2);
    [['bell','♬'],['trick','◇'],['jump','⤒']].forEach(([id,label],i)=>button(id,label,R-(3-i)*ss-(2-i)*gap,first,ss,ss,false,ss/2));
    const lower=Math.max(first+ss+gap,second);button('brake','▼',R-2*sz-gap,lower,sz,sz,s.held==='brake',sz/2);button('pedal','▲',R-sz,lower,sz,sz,s.held==='pedal',sz/2);
-   if(panel){hits=[];slider=null;c.fillStyle='rgba(7,12,22,.58)';c.fillRect(0,0,w,h);const pw=Math.min(460,R-L),ph=206,px=(w-pw)/2,py=(h-ph)/2;box(px,py,pw,ph);txt(panel==='help'?'操作说明':'参数面板',px+22,py+29,20,white,'left',true);if(panel==='help'){['◀ / ▶ 左右变道　▲ 踩踏　▼ 刹车','♬ 车铃　◇ 特技　⤒ 跳跃','镜头：点击上方标签切换；右下可调时刻'].forEach((v,i)=>txt(v,px+22,py+61+i*28,14,dim));}else{button('gearDown','− 档位',px+20,py+66,83,36);button('gearUp','＋ 档位',px+110,py+66,83,36);button('mute',s.muted?'音乐关':'音乐开',px+200,py+66,83,36);button('pause',s.paused?'继续':'暂停',px+20,py+110,83,34);txt('截图、系统全屏与外部链接不作为本地预览功能。',px+22,py+153,12,dim);}
+   if(panel){hits=[];slider=null;c.fillStyle='rgba(7,12,22,.58)';c.fillRect(0,0,w,h);const pw=Math.min(460,R-L),ph=206,px=(w-pw)/2,py=(h-ph)/2;box(px,py,pw,ph);txt(panel==='help'?'操作说明':'参数面板',px+22,py+29,20,white,'left',true);if(panel==='help'){['◀ / ▶ 左右变道　▲ 踩踏　▼ 刹车','♬ 车铃　◇ 特技　⤒ 跳跃','镜头：点击上方标签切换；右下可调时刻'].forEach((v,i)=>txt(v,px+22,py+61+i*28,14,dim));}else{button('gearDown','− 档位',px+20,py+66,83,36);button('gearUp','＋ 档位',px+110,py+66,83,36);button('mute',s.muted?'音乐关':'音乐开',px+200,py+66,83,36);txt('踏频 '+Math.round(num(s.cadence))+' rpm',px+123,py+127,13,dim);button('pause',s.paused?'继续':'暂停',px+20,py+110,83,34);txt('截图、系统全屏与外部链接不作为本地预览功能。',px+22,py+153,12,dim);}
    button('close','知道了',px+pw-98,py+162,82,32,true);}
    c.restore();
   }
