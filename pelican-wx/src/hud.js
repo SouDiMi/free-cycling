@@ -17,7 +17,7 @@ export function createHUD(){
    // overlays a notch or a rotated capsule. Keep extra clearance in that case.
    const edge=widePhone?36:0, cap=widePhone?84:0;
    const L=16+Math.max(edge,num(safe.left))/scale,R=w-16-Math.max(edge,num(safe.right))/scale,T=Math.max(14,num(safe.top)/scale),B=h-Math.max(16,num(safe.bottom)/scale);
-   const textX=16+Math.max(cap,num(safe.left))/scale, toolsR=w-16-Math.max(cap,num(safe.right))/scale;
+   const textX=16+Math.max(cap,num(safe.left))/scale, toolsR=w-12-Math.max(widePhone?62:0,num(safe.right))/scale;
    const reg=(id,x,y,w,h)=>{if(id)hits.push({id,x:x*scale,y:y*scale,w:w*scale,h:h*scale});};
    const path=(x,y,w,h,r)=>{r=Math.min(r,w/2,h/2);c.beginPath();c.moveTo(x+r,y);c.lineTo(x+w-r,y);c.quadraticCurveTo(x+w,y,x+w,y+r);c.lineTo(x+w,y+h-r);c.quadraticCurveTo(x+w,y+h,x+w-r,y+h);c.lineTo(x+r,y+h);c.quadraticCurveTo(x,y+h,x,y+h-r);c.lineTo(x,y+r);c.quadraticCurveTo(x,y,x+r,y);c.closePath();};
    const box=(x,y,w,h,r=17,kind='glass')=>{path(x,y,w,h,r);const g=c.createLinearGradient(x,y,x+w*.3,y+h);if(kind==='gold'){g.addColorStop(0,'#ffd27a');g.addColorStop(1,'#ffab5e');}else if(kind==='soft'){g.addColorStop(0,'rgba(140,240,225,.23)');g.addColorStop(1,'rgba(45,164,170,.12)');}else{g.addColorStop(0,'rgba(34,46,71,.77)');g.addColorStop(1,'rgba(12,16,29,.78)');}c.fillStyle=g;c.fill();c.lineWidth=1;c.strokeStyle='rgba(228,240,255,.2)';c.stroke();};
@@ -32,36 +32,38 @@ export function createHUD(){
     c.save();c.globalAlpha=opacity;c.shadowColor='#071321';c.shadowBlur=5;
     txt(v,x,y,n,white,a,true);c.restore();
    };
-   outline(Math.round(num(s.speed))+' km/h',textX,T+7,17,.83);
-   outline((num(s.distance)/1000).toFixed(2)+' km',textX,T+26,12,.75);
+   // The three groups share one centreline; compact horizontally, never wrap.
+   const headTop=Math.max(8,num(safe.top)/scale,T-6),cy=headTop+17;
+   outline(Math.round(num(s.speed))+' km/h',textX,headTop+8,17,.83);
+   outline((num(s.distance)/1000).toFixed(2)+' km',textX,headTop+25,12,.75);
 
-   // Keep all upper controls clear of the landscape notch and WeChat capsule.
-   const mx=w/2,mw=2*Math.min(105,mx-textX-80,toolsR-83-mx);
-   const cx=mx-Math.max(133,mw)/2,cw=Math.max(133,mw);
+   const pitch=(R-L)<660?37:40,toolsHit=pitch-1;
+   const settingsX=toolsR-18,cameraX=settingsX-pitch,shotX=settingsX-3*pitch;
+   const toolbar=[['shot','▣',shotX],['share','↗',shotX+pitch],['cameraNext','',cameraX],['settings','⚙',settingsX]];
+   const leftBound=textX+85,rightBound=shotX-toolsHit/2-7;
+   const cw=limit(2*Math.min(w/2-leftBound,rightBound-w/2),112,210);
+   const cx=limit((w-cw)/2,leftBound,Math.max(leftBound,rightBound-cw)),mx=cx+cw/2;
    const surface=(x,y,w,h,r)=>{
     path(x,y,w,h,r);c.fillStyle='rgba(17,27,43,.39)';c.fill();
    };
-   surface(cx,T,cw,43,13);
-   c.save();c.globalAlpha=.82;c.translate(mx-40,T+12);c.scale(.56,.56);icon('fish',0,0);c.restore();
-   txt(num(s.fish),mx-29,T+12,12,'rgba(255,220,155,.92)','left',true);
-   txt('成就 '+(Array.isArray(s.achievements)?s.achievements.length:num(s.achievements))+'/14',mx+53,T+12,11,'rgba(238,244,255,.88)','right',true);
-   const x0=cx+12,x1=cx+cw-65,ty=T+31;
+   surface(cx,headTop,cw,34,11);
+   c.save();c.globalAlpha=.82;c.translate(mx-37,headTop+9);c.scale(.53,.53);icon('fish',0,0);c.restore();
+   txt(num(s.fish),mx-27,headTop+9,12,'rgba(255,220,155,.92)','left',true);
+   txt('成就 '+(Array.isArray(s.achievements)?s.achievements.length:num(s.achievements))+'/14',mx+47,headTop+9,11,'rgba(238,244,255,.88)','right',true);
+   const x0=cx+10,x1=cx+cw-61,ty=headTop+24;
    const knob=x0+limit(clock/24,0,1)*(x1-x0);
    line(x0,ty,x1,ty,'rgba(255,255,255,.37)',2);
    line(x0,ty,knob,ty,'rgba(255,210,122,.9)',2);
    c.beginPath();c.arc(knob,ty,3.5,0,Math.PI*2);c.fillStyle=gold;c.fill();
-   slider={x:x0*scale,w:(x1-x0)*scale};reg('timeSet',x0-4,ty-8,x1-x0+8,20);
-   txt(str,cx+cw-30,ty,10,white,'right',true);
-   txt(s.timeFlow===false?'▶':'Ⅱ',cx+cw-17,ty,10,s.timeFlow?gold:white,'center',true);
-   reg('timeFlow',cx+cw-28,ty-8,26,20);
+   slider={x:x0*scale,w:(x1-x0)*scale};reg('timeSet',x0-4,ty-7,x1-x0+8,19);
+   txt(str,cx+cw-28,ty,10,white,'right',true);
+   txt(s.timeFlow===false?'▶':'Ⅱ',cx+cw-15,ty,10,s.timeFlow?gold:white,'center',true);
+   reg('timeFlow',cx+cw-25,ty-8,24,19);
 
-   const settingsX=toolsR-18,cameraX=settingsX-42;
-   const toolbar=[['shot','▣',cameraX-84],['share','↗',cameraX-42],['cameraNext','',cameraX],['settings','⚙',settingsX]];
-   const cy=toolbar[0][2]-21<cx+cw+5?T+65:T+20;
    toolbar.forEach(([id,label,x])=>{
     surface(x-15,cy-15,30,30,15);
     if(label)txt(label,x,cy,16,'rgba(238,244,255,.92)','center',true);
-    reg(id,x-20,cy-19,40,38);
+    reg(id,x-toolsHit/2,cy-19,toolsHit,38);
    });
    c.beginPath();c.arc(cameraX,cy,6,-1.2,3.85);
    c.strokeStyle='rgba(238,244,255,.9)';c.lineWidth=1.65;c.lineCap='round';c.stroke();
