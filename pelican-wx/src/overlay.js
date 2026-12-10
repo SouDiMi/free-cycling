@@ -9,13 +9,25 @@ export function createOverlay(renderer, bridge){
  const hudScene=new THREE.Scene(),hudCamera=new THREE.OrthographicCamera(-1,1,1,-1,0,1);
  const mat=new THREE.MeshBasicMaterial({map:texture,transparent:true,depthTest:false,depthWrite:false,toneMapped:false});
  hudScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2,2),mat));
- let last=0,lastW=0,lastH=0,force=true;
+ let last=0,lastW=0,lastH=0,force=true,shotQueued=false,shotBusy=false;
+ const toast=title=>wx.showToast?.({title,icon:"none"});
+ function capture(){
+  shotQueued=false;const screen=adapter.screen;if(typeof screen.toTempFilePath!=="function"){toast("当前预览不支持截屏");return;}
+  shotBusy=true;const fail=()=>{shotBusy=false;toast("截屏未保存，请重试");};
+  try {screen.toTempFilePath({fileType:"png",success:({tempFilePath})=>{
+   shotBusy=false;if(!tempFilePath){fail();return;}
+   if(typeof wx.previewImage==="function")wx.previewImage({current:tempFilePath,urls:[tempFilePath],fail:()=>toast("已生成截图，但无法打开预览")});
+   else if(typeof wx.saveImageToPhotosAlbum==="function")wx.saveImageToPhotosAlbum({filePath:tempFilePath,success:()=>toast("截图已保存"),fail});
+   else toast("当前环境无法预览截图");
+  },fail});}catch{fail();}
+ }
  const down=new Map(),release=new Map(),holding=new Set(['steerLeft','steerRight','pedal','brake']);
  const point=(t,id)=>({pointerId:id,pointerType:'touch',clientX:t.clientX??t.x??t.pageX,clientY:t.clientY??t.y??t.pageY,pageX:t.clientX??t.x??t.pageX,pageY:t.clientY??t.y??t.pageY,button:0,buttons:1,ctrlKey:false,metaKey:false,shiftKey:false,preventDefault(){},stopPropagation(){}});
  function touch(type,e){for(const t of e.changedTouches||[]){const id=t.identifier??t.id??0,p=point(t,id),x=p.clientX,y=p.clientY;
  if(type==='down'){const a=hud.hit(x,y);down.set(id,a||null);force=true;if(!a){orbitEvent('pointerdown',p);continue;}
  if(holding.has(a)){bridge.action(a,true);continue;}
  const old=release.get(a);if(old&&Date.now()-old.at<110&&Math.hypot(old.x-x,old.y-y)<9)continue;
+ if(a==='shot'){if(!shotBusy)shotQueued=true;continue;}
  if(!hud.press(a))bridge.action(a,true,a==='timeSet'?hud.value(x):undefined);
  }else if(type==='move'){if(down.has(id)&&down.get(id)===null)orbitEvent('pointermove',p);
  else if(down.get(id)==='timeSet')bridge.action('timeSet',true,hud.value(x));
@@ -33,6 +45,6 @@ export function createOverlay(renderer, bridge){
    const inset=safe?{left:Math.max(0,safe.left||0),top:Math.max(0,safe.top||0),right:Math.max(0,width-(safe.right||width)),bottom:Math.max(0,height-(safe.bottom||height))}:undefined;
    ctx.clearRect(0,0,width,height);hud.draw(ctx,width,height,bridge.state(),inset);texture.needsUpdate=true;last=now;force=false;
   }
-  const clear=renderer.autoClear;renderer.autoClear=false;renderer.setRenderTarget(null);renderer.render(hudScene,hudCamera);renderer.autoClear=clear;
+  const clear=renderer.autoClear;renderer.autoClear=false;renderer.setRenderTarget(null);renderer.render(hudScene,hudCamera);renderer.autoClear=clear;if(shotQueued)capture();
  };
 }

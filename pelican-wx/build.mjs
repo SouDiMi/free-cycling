@@ -37,7 +37,7 @@ if(!nativeAudioAvailable)settings.music=false;
 const drawWx=createOverlay(renderer,{
  state:()=>({speed:S.speed*3.6,cadence:S.cadence,gear:S.gear+1,distance:S.distance,elapsed:S.time,camera:camMode,
  timeOfDay:settings.hour,timeFlow:settings.timeFlow,paused:S.paused,muted:!settings.music||!nativeAudioAvailable,started:S.started,fish:S.fish,
- achievements:achieved.size,canShare:false,canShot:false}),
+ achievements:achieved.size}),
  action(a,on,v){const map={steerLeft:'left',steerRight:'right',pedal:'up',brake:'down'};
   if(map[a]){keys[map[a]]=on;return;}if(!on)return;
   if(a==='start')start(settings.music);
@@ -51,6 +51,11 @@ const drawWx=createOverlay(renderer,{
   else if(a==='timeFlow')settings.timeFlow=!settings.timeFlow;
   else if(a==='timeSet'&&Number.isFinite(v))settings.hour=v;
   else if(a==='gearUp'||a==='gearDown'){S.gear=clamp(S.gear+(a==='gearUp'?1:-1),0,GEARS.length-1);S.lastGearManual=S.time;}
+  else if(a==='share'){
+   const unavailable=()=>wx.showToast?.({title:'当前环境无法分享',icon:'none'});
+   if(typeof wx.shareAppMessage!=='function')unavailable();
+   else try{wx.shareAppMessage({title:'鹈鹕骑行｜沿海骑一段'});}catch{unavailable();}
+  }
   else if(a==='cameraNext')setCamMode(CAMS[(CAMS.findIndex(c=>c.id===camMode)+1)%CAMS.length].id);
   else if(/^camera[0-4]$/.test(a))setCamMode(CAMS[+a.slice(-1)].id);
   else if(['helmet','scarf','autopilot','autoGear','bloom'].includes(a)){settings[a]=!settings[a];if(a==='scarf')scarf.mesh.visible=settings.scarf;}

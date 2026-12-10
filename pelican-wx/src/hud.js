@@ -32,8 +32,8 @@ export function createHUD(){
     c.save();c.globalAlpha=opacity;c.shadowColor='#071321';c.shadowBlur=5;
     txt(v,x,y,n,white,a,true);c.restore();
    };
-   outline(Math.round(num(s.speed))+' km/h',textX,T+12,17,.83);
-   outline((num(s.distance)/1000).toFixed(2)+' km',textX,T+31,12,.75);
+   outline(Math.round(num(s.speed))+' km/h',textX,T+7,17,.83);
+   outline((num(s.distance)/1000).toFixed(2)+' km',textX,T+26,12,.75);
 
    // Keep all upper controls clear of the landscape notch and WeChat capsule.
    const mx=w/2,mw=2*Math.min(105,mx-textX-80,toolsR-83-mx);
@@ -55,25 +55,41 @@ export function createHUD(){
    txt(s.timeFlow===false?'▶':'Ⅱ',cx+cw-17,ty,10,s.timeFlow?gold:white,'center',true);
    reg('timeFlow',cx+cw-28,ty-8,26,20);
 
-   const cy=T+20,settingsX=toolsR-18,cameraX=settingsX-42;
-   surface(cameraX-15,cy-15,30,30,15);
+   const settingsX=toolsR-18,cameraX=settingsX-42;
+   const toolbar=[['shot','▣',cameraX-84],['share','↗',cameraX-42],['cameraNext','',cameraX],['settings','⚙',settingsX]];
+   const cy=toolbar[0][2]-21<cx+cw+5?T+65:T+20;
+   toolbar.forEach(([id,label,x])=>{
+    surface(x-15,cy-15,30,30,15);
+    if(label)txt(label,x,cy,16,'rgba(238,244,255,.92)','center',true);
+    reg(id,x-20,cy-19,40,38);
+   });
    c.beginPath();c.arc(cameraX,cy,6,-1.2,3.85);
    c.strokeStyle='rgba(238,244,255,.9)';c.lineWidth=1.65;c.lineCap='round';c.stroke();
    line(cameraX-5,cy-3,cameraX-8,cy-3,c.strokeStyle,1.65);
    line(cameraX-5,cy-3,cameraX-5,cy-7,c.strokeStyle,1.65);
-   reg('cameraNext',cameraX-21,cy-20,42,40);
-   surface(settingsX-15,cy-15,30,30,15);
-   txt('⚙',settingsX,cy,16,'rgba(238,244,255,.9)','center',true);
-   reg('settings',settingsX-21,cy-20,42,40);
 
-   // Keep the previous seven gameplay touch regions unchanged.
+   // Keep action buttons fixed and move the four driving targets together.
    const controlTop=small?T+56:T,controlDash=small?111:146;
    const rt=Math.max(controlTop+45,B-(small?187:214)),sz=small?55:72,ss=small?41:60,gap=8;
    const rty=rt+sz+ss+gap>B-91?B-91-sz-ss-gap:rt;
    const first=Math.max(controlTop+41,rty),second=Math.max(controlTop+44,Math.min(B-controlDash-6-sz,first+ss+gap));
-   button('steerLeft','◀',L,second,sz,sz,s.held==='steerLeft',sz/2);button('steerRight','▶',L+sz+gap,second,sz,sz,s.held==='steerRight',sz/2);
-   [['bell','♬'],['trick','◇'],['jump','⤒']].forEach(([id,label],i)=>button(id,label,R-(3-i)*ss-(2-i)*gap,first,ss,ss,false,ss/2));
-   const lower=Math.max(first+ss+gap,second);button('brake','▼',R-2*sz-gap,lower,sz,sz,s.held==='brake',sz/2);button('pedal','▲',R-sz,lower,sz,sz,s.held==='pedal',sz/2);
+   const ride=(id,label,x,y,d)=>{
+    const cx=x+d/2,cy=y+d/2,active=s.held===id;
+    c.beginPath();c.arc(cx,cy,d/2-1,0,2*Math.PI);
+    c.fillStyle=active?'rgba(223,157,70,.68)':'rgba(14,24,41,.39)';c.fill();
+    c.lineWidth=1;c.strokeStyle='rgba(238,244,255,.28)';c.stroke();
+    const directions={steerLeft:Math.PI,steerRight:0,pedal:-Math.PI/2,brake:Math.PI/2};
+    if(id in directions){
+     c.save();c.translate(cx,cy);c.rotate(directions[id]);
+     c.beginPath();c.moveTo(7,0);c.lineTo(-5,-7);c.lineTo(-5,7);c.closePath();
+     c.fillStyle='rgba(238,244,255,.96)';c.fill();c.restore();
+    }else txt(label,cx,cy,d>=50?22:19,'rgba(238,244,255,.96)','center',true);
+    reg(id,x,y,d,d);
+   };
+   const safeThumb=Math.min(B-sz-10,Math.max(first+ss+gap,second)+25);
+   ride('steerLeft','',L,safeThumb,sz);ride('steerRight','',L+sz+gap,safeThumb,sz);
+   [['bell','♬'],['trick','◇'],['jump','⤒']].forEach(([id,label],i)=>ride(id,label,R-(3-i)*ss-(2-i)*gap,first,ss));
+   ride('brake','',R-2*sz-gap,safeThumb,sz);ride('pedal','',R-sz,safeThumb,sz);
    if(panel){hits=[];slider=null;c.fillStyle='rgba(7,12,22,.58)';c.fillRect(0,0,w,h);const pw=Math.min(460,R-L),ph=206,px=(w-pw)/2,py=(h-ph)/2;box(px,py,pw,ph);txt(panel==='help'?'操作说明':'参数面板',px+22,py+29,20,white,'left',true);if(panel==='help'){['◀ / ▶ 左右变道　▲ 踩踏　▼ 刹车','♬ 车铃　◇ 特技　⤒ 跳跃','右上圆按钮切换镜头；中上方可调时间'].forEach((v,i)=>txt(v,px+22,py+61+i*28,14,dim));}else{button('gearDown','− 档位',px+20,py+66,83,36);button('gearUp','＋ 档位',px+110,py+66,83,36);button('mute',s.muted?'音乐关':'音乐开',px+200,py+66,83,36);txt('踏频 '+Math.round(num(s.cadence))+' rpm',px+123,py+127,13,dim);button('pause',s.paused?'继续':'暂停',px+20,py+110,83,34);button('help','操作帮助',px+290,py+66,100,36);}
    button(panel==='help'?'settingsBack':'close',panel==='help'?'返回设置':'返回骑行',px+pw-106,py+162,90,32,true);}
    c.restore();
