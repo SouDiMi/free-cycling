@@ -29,6 +29,11 @@ window.wx={getWindowInfo:metrics,getSystemInfoSync:metrics,createCanvas:()=>cv,c
    const p=await b.newPage({viewport:{width:844,height:390},deviceScaleFactor:1,hasTouch:true});
    const errors=[];p.on('pageerror',e=>errors.push(e.message));
    await p.goto('http://127.0.0.1:'+server.address().port+'/'+mode+'/');
+   if(mode==='human'&&process.env.REQUIRE_BLENDER_RIDER){
+    await p.waitForFunction(()=>['ready','fallback'].includes(window.__pelican?.pelican.human?.renderAsset?.status),null,{timeout:15000});
+    const asset=await p.evaluate(()=>{const q=window.__pelican.pelican.human.renderAsset;return {status:q.status,message:q.message,morphs:q.morphs};});
+    assert.equal(asset.status,'ready',asset.message);assert(asset.morphs>5);
+   }
    samples[mode]=await p.evaluate(()=>{
     const {S,settings,pelican,jump,trick,ringBell,setCamMode,bike}=window.__pelican;
     const fields=['time','speed','distance','lane','crank','pedaling','airborne','trick','jumps','tricks','bells','fish','vy','gear'];
@@ -55,10 +60,12 @@ window.wx={getWindowInfo:metrics,getSystemInfoSync:metrics,createCanvas:()=>cv,c
     }
     let wind=null;
     if(pelican.human?.wind){
-     const h=pelican.human, slowDown=[];
+     const h=pelican.human, slowDown=[];const applied=h.renderAsset?.holder;
+     if(applied){setCamMode('side',true);window.step(1);}
+     const modal=()=>{let list=[];applied?.traverse(o=>{if(o.morphTargetDictionary?.RideWind!==undefined)list.push(o.morphTargetInfluences[o.morphTargetDictionary.RideWind]);});return list;};
      const snap=()=>({amount:h.wind.amount,phase:h.wind.phase,
       hem:Array.from(h.clothes.geometry.attributes.position.array.slice(24,27)),
-      hair:h.hair[2].o.rotation.z});
+      hair:h.hair[2].o.rotation.z,morphs:modal()});
      const sampleAt=speed=>{S.speed=settings.cruise=speed;window.step(160);return snap();};
      const idle=sampleAt(0),slow=sampleAt(3),cruise=sampleAt(7),fast=sampleAt(13);
      window.step(1);const flutter=snap();
@@ -68,7 +75,22 @@ window.wx={getWindowInfo:metrics,getSystemInfoSync:metrics,createCanvas:()=>cv,c
      const settled=sampleAt(0);
      wind={idle,slow,cruise,fast,flutter,paused,slowDown,settled};
     }
-    return {checks,footprint,modes,lengths,poses,wind,surfaceChecks};
+    const avatar=pelican.human?.renderAsset;
+    const fit=[];
+    if(avatar?.status==='ready'){
+     setCamMode('pov',true);window.step(1);const firstPersonHidden=!avatar.holder.visible; setCamMode('side',true);window.step(1);
+     for(const [i,L] of pelican.human.limbs.entries()){
+      const s=i?'R':'L';
+      for(const [bone,goal] of [['Hand',L.wrist],['Foot',L.ankle]]){
+       const ref=avatar.holder.getObjectByName('J_Bip_'+s+'_'+bone);
+       const sample=ref.getWorldPosition(goal.clone());
+       pelican.root.worldToLocal(sample);
+       fit.push(sample.distanceTo(goal));
+      }
+     }
+     fit.push(Number(firstPersonHidden));
+    }
+    return {checks,footprint,modes,lengths,poses,wind,surfaceChecks,fit};
    });
    assert.deepEqual(errors,[]);
    await p.close();
@@ -85,12 +107,14 @@ window.wx={getWindowInfo:metrics,getSystemInfoSync:metrics,createCanvas:()=>cv,c
   assert(human.checks.brake.speed<human.checks.left.speed);
   assert.equal(human.lengths.length,2);
   for(const hit of human.lengths){assert(hit.nodes);assert.equal(hit.sole,0);assert(hit.hand<0.003);}
+  if(process.env.REQUIRE_BLENDER_RIDER){assert.equal(human.fit.length,5);assert(human.fit.slice(0,4).every(x=>x<.0001),JSON.stringify(human.fit));assert.equal(human.fit[4],1);}
   if(process.env.REQUIRE_SCULPT)assert.equal(human.surfaceChecks,40);
   if(process.env.REQUIRE_RIDER_WIND)assert(human.wind,'Speed-varying appearance must be present');
   if(human.wind){
    const {idle,slow,cruise,fast,flutter,paused,slowDown,settled}=human.wind;
    assert(idle.amount<0.001 && slow.amount>0.08 && slow.amount<0.2);
    assert(cruise.amount>0.5 && cruise.amount<0.65 && fast.amount>0.97);
+   if(process.env.REQUIRE_BLENDER_RIDER){assert(fast.morphs.length>5);for(const p of [idle,slow,cruise,fast,settled])assert(p.morphs.every(m=>Math.abs(p.amount-m)<1e-8));}
    assert(fast.hem[0]<cruise.hem[0] && cruise.hem[0]<slow.hem[0] && slow.hem[0]<idle.hem[0]);
    assert(fast.hem[1]>idle.hem[1]+0.07 && fast.hair>idle.hair+0.14);
    assert.notDeepEqual(fast.hem,flutter.hem);

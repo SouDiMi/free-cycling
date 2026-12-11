@@ -46,3 +46,10 @@ node tests/rider-ab.cjs dist/game.js "$env:TEMP/free-cycling-pelican-ab.js"
 ```
 
 此对照检验固定输入下的骑行状态和锚点；微信手机实际表现不在此测试范围内。
+
+
+### Blender 衣物版
+
+默认 `node build.mjs` 构建已确认衣物的 Blender 角色版本。程序化人类版仍可通过 `FREE_CYCLING_RIDER=human` 生成，鹈鹕版用 `pelican`。两者不依赖新资产。
+
+`assets/rider.wxpack` 包含 GLB、缩小后的 RGBA 纹理以及衣摆/发束的三组混合形状，支持离线读取。网页或微信模拟器验证通过不代表手机真机已验收。

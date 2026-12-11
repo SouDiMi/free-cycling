@@ -113,7 +113,7 @@ export function createHumanRider(reference,saddle) {
       L.palm.position.copy(L.wrist);
     }
   }
-  return {...reference, update, knot, hitMeshes, human:{model,legacy,cameraReference:reference.head,limbs,wind:anime.state,clothes:anime.over,hair:anime.strands}};
+  return {...reference, update, knot, hitMeshes, human:{model,legacy,cameraReference:reference.head,torso,face,limbs,wind:anime.state,clothes:anime.over,hair:anime.strands}};
 }
 
 const upZ=vec(0,0,1);
