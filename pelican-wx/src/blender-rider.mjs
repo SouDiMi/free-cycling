@@ -75,16 +75,12 @@ function tuneMobileCloth(scene){
     // Blender exports sheenColor independently of its weight. Keep the
     // outdoor light from turning washed cotton into near-white satin.
     if(material.sheen!==undefined){material.sheen=.12;material.sheenColor.copy(material.color);}
-    if(!geometry.attributes.uv){
-     const pos=geometry.attributes.position,uv=new Float32Array(pos.count*2);
-     for(let j=0;j<pos.count;j++){
-      uv[2*j]=pos.getX(j)*5+pos.getZ(j)*3;uv[2*j+1]=pos.getY(j)*6;
-     }
-     geometry.setAttribute('uv',new T.BufferAttribute(uv,2));
-    }
-    material.normalScale?.set(.16,.16);
-    material.roughness=.84;
-    if(material.roughnessMap){material.roughnessMap=null;}
+    // The source texture uses Blender's triplanar mapping. The exported
+    // tangent-space derivative shimmers on moving, undersampled cloth in
+    // the mobile renderer. Use matte, stable color here pending a UV bake.
+    material.normalMap=null;
+    material.roughness=.87;
+    material.roughnessMap=null;
     material.needsUpdate=true;
    }
   }
