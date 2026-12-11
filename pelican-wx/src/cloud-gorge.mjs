@@ -168,41 +168,74 @@ function addStrips(root){
  pack(a,curb);pack(b,concrete);pack(r,timbers);pack(mark,stripe);pack(lamp,timbers);
 }
 
+
+// Bake two periodic height scales once. The generated texture is not a disk
+// asset; all phones use the same cloud banks and the route's 720 m loop.
+function cloudProfile(){
+ const size=128, rng=rand(9077);
+ const fields=[5,11,23,47].map(n=>({n,a:Float32Array.from({length:n*n},rng)}));
+ const sample=({n,a},u,v)=>{
+  const x=u*n,y=v*n,ix=Math.floor(x),iy=Math.floor(y),fx=s(x-ix,0,1),fy=s(y-iy,0,1);
+  const get=(i,j)=>a[mod(j,n)*n+mod(i,n)];
+  return T.MathUtils.lerp(T.MathUtils.lerp(get(ix,iy),get(ix+1,iy),fx),
+                         T.MathUtils.lerp(get(ix,iy+1),get(ix+1,iy+1),fx),fy);
+ };
+ const texels=new Uint8Array(size*size*4);
+ for(let j=0;j<size;j++)for(let i=0;i<size;i++){
+  const u=(i+.5)/size,v=(j+.5)/size;
+  const warp=(sample(fields[0],u+.48,v+.31)-.5)*.08;
+  const slow=sample(fields[0],u,v)*.63+sample(fields[1],u+warp,v-warp)*.37;
+  const detail=sample(fields[2],u+warp,v-warp)*.71+sample(fields[3],u,v)*.29;
+  const k=(j*size+i)*4;
+  texels[k]=Math.round(slow*255);texels[k+1]=Math.round(detail*255);texels[k+3]=255;
+ }
+ const texture=new T.DataTexture(texels,size,size,T.RGBAFormat);
+ texture.wrapS=texture.wrapT=T.RepeatWrapping;
+ texture.generateMipmaps=true;texture.minFilter=T.LinearMipmapLinearFilter;
+ texture.magFilter=T.LinearFilter;texture.needsUpdate=true;
+ return texture;
+}
 function createClouds(scene){
- const u={uOffset:{value:0},uFlow:{value:0},uNight:{value:0}};
- const g=new T.PlaneGeometry(1700,1420,1,1);g.rotateX(-Math.PI/2);
- const m=new T.ShaderMaterial({uniforms:u,transparent:false,side:T.DoubleSide,
+ const u={uOffset:{value:0},uFlow:{value:0},uNight:{value:0},uProfile:{value:cloudProfile()}};
+ const g=new T.PlaneGeometry(1710,1410,171,141);g.rotateX(-Math.PI/2);
+ const m=new T.ShaderMaterial({uniforms:u,side:T.DoubleSide,
  vertexShader:`
  varying vec3 vWorld;
- void main(){vec4 w=modelMatrix*vec4(position,1.);vWorld=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}
+ varying vec2 vCloudUV;
+ uniform float uOffset,uFlow;
+ uniform sampler2D uProfile;
+ void main(){
+  vec4 w=modelMatrix*vec4(position,1.);
+  vCloudUV=vec2((w.x+uOffset)/720.,w.z/600.)-vec2(uFlow*.00125,uFlow*.00043);
+  vec2 n=texture2D(uProfile,vCloudUV).rg;
+  float bank=smoothstep(.27,.74,n.x*.78+n.y*.22);
+  w.y+=25.*bank+2.2*(n.y-.5);
+  vWorld=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;
+ }
  `,
  fragmentShader:`
  varying vec3 vWorld;
- uniform float uOffset,uFlow,uNight;
- float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
- float no(vec2 p){vec2 i=floor(p),f=fract(p);vec2 w=f*f*(3.-2.*f);
-  return mix(mix(h(i),h(i+vec2(1,0)),w.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),w.x),w.y);}
- float fb(vec2 a){return no(a)*.56+no(a*2.03+13.)*.27+no(a*4.17+3.)*.12+no(a*8.1)*.05;}
+ varying vec2 vCloudUV;
+ uniform float uNight;
+ uniform sampler2D uProfile;
  void main(){
-  vec2 p=vec2(vWorld.x+uOffset,vWorld.z)*.040-vec2(uFlow*.037,uFlow*.021);
-  vec2 warp=vec2(no(p*.35+19.), no(p*.42-7.));
-  vec2 q=p*vec2(.87,1.16)+warp*2.2;
-  float banks=no(q*.34+8.);
-  float n=fb(q);
-  float crest=fb(q+vec2(-.22,.14));
-  float top=smoothstep(.40,.71,n*.78+banks*.22);
-  float edge=clamp((n-crest)*6.,-.52,.52);
-  vec3 c=mix(vec3(.18,.35,.48),vec3(.94,.88,.77),top);
-  c+=edge*vec3(.32,.32,.29);
-  float d=length(vWorld-cameraPosition);
-  c=mix(c,vec3(.53,.68,.75),smoothstep(70.,560.,d)*.79);
-  c=mix(c,c*vec3(.31,.41,.62),uNight*.82);
+  vec2 n=texture2D(uProfile,vCloudUV).rg;
+  float roll=smoothstep(.24,.77,n.r*.69+n.g*.31);
+  vec3 N=normalize(cross(dFdx(vWorld),dFdy(vWorld)));
+  N*=N.y<0.?-1.:1.;
+  float lit=smoothstep(-.12,.95,dot(N,normalize(vec3(-.68,.42,-.48))));
+  float ripple=texture2D(uProfile,vCloudUV*3.+vec2(.28,.13)).g-.5;
+  vec3 c=mix(vec3(.40,.53,.64),vec3(1.0,.92,.78),clamp(roll*.58+lit*.42+ripple*.10,0.,1.));
+  float haze=1.-exp(-length(vWorld-cameraPosition)*.00265);
+  c=mix(c,vec3(.70,.78,.81),haze);
+  c=mix(c,c*vec3(.23,.33,.55),uNight*.86);
   gl_FragColor=vec4(c,1.);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
  }
  `});
- const mesh=new T.Mesh(g,m);mesh.position.set(130,-29,0);scene.add(mesh);return u;
+ const mesh=new T.Mesh(g,m);mesh.position.set(130,-39,0);mesh.frustumCulled=false;
+ mesh.name='Cloud Gorge / rolling cloud banks';scene.add(mesh);return u;
 }
 export function createCloudGorge(scene){
  const groups=[];
@@ -239,7 +272,8 @@ export function createCloudGorge(scene){
   const x=-185+more()*1050,z=(i%2?1:-1)*(75+more()*270);
   farSet.push(spire(x,z,14+more()*39,12+more()*30,9+more()*75,-95,i+2297,.19*(i%2?1:-1)));
  }
- const far=new T.Mesh(mergeGeometries(farSet),rockM);scene.add(far);farSet.forEach(x=>x.dispose());
+ const farMat=rockM.clone();farMat.color.set(0xb6cbd7);
+ const far=new T.Mesh(mergeGeometries(farSet),farMat);scene.add(far);farSet.forEach(x=>x.dispose());
  const clouds=createClouds(scene);
  return {
   group:root, ffMat:{uniforms:{uScale:{value:1}}},
