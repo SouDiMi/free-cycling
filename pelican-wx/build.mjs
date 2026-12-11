@@ -21,7 +21,19 @@ const importer='import {adapter,pointerSurface,GuiStandIn as GUI} from '+local('
 const doc='const document=adapter.document;';
 const riderVariant=process.env.FREE_CYCLING_RIDER||'blender';
 if(!['blender','human','pelican'].includes(riderVariant))throw new Error('Expected FREE_CYCLING_RIDER=blender, human or pelican');
+const routeVariant=process.env.FREE_CYCLING_ROUTE||'gorge';
+if(!['gorge','coast'].includes(routeVariant))throw new Error('Expected FREE_CYCLING_ROUTE=gorge or coast');
 function adaptMain(code){
+ if(routeVariant==='gorge'){
+  code='import {createCloudGorge} from '+local('cloud-gorge.mjs')+';\n'+code;
+  code=replace(code,'const world = createWorld(scene, { density: quality.density });','const world = createCloudGorge(scene);\n  ocean.mesh.visible=false;');
+  code=replace(code,"  hour: +qp('time', 17.35),","  hour: +qp('time', 8.2),");
+  code=replace(code,'scene.fog.density = 0.0052 * settings.fog;','scene.fog.density = 0.0021 * settings.fog;\n  scene.fog.color.lerp(GORGE_FOG, 0.55*(1-night));');
+  code=replace(code,'const pal = {};','const pal = {};\nconst GORGE_FOG = new THREE.Color(0xb1c3c7);');
+  code=replace(code,'if (p.z < SHORE_GUARD) return Math.max(SEA_LEVEL + 0.4, terrainHeight(wx, p.z));','if (p.z < SHORE_GUARD) return world.terrainHeight(wx,p.z);');
+  code=replace(code,'return terrainHeight(wx, p.z);','return world.terrainHeight(wx, p.z);');
+  code=replace(code,'const hitSea = raycaster.intersectObject(ocean.mesh, false);','const hitSea = [];');
+ }
  if(riderVariant!=='pelican'){
   code=replace(code,"import { createPelican } from './pelican.js';","import { createPelican } from './pelican.js';\nimport {createHumanRider} from "+local('human-rider.mjs')+";\nimport {BIKE_POINTS as HUMAN_BIKE_POINTS} from './bicycle.js';");
   code=replace(code,'const pelican = createPelican();','const pelican = createHumanRider(createPelican(), HUMAN_BIKE_POINTS.saddle);');
@@ -49,7 +61,7 @@ function adaptMain(code){
 const nativeAudioAvailable=typeof wx.createWebAudioContext==='function';
 if(!nativeAudioAvailable)settings.music=false;
 const drawWx=createOverlay(renderer,{
- state:()=>({speed:S.speed*3.6,cadence:S.cadence,gear:S.gear+1,distance:S.distance,elapsed:S.time,camera:camMode,
+ state:()=>({speed:S.speed*3.6,cadence:S.cadence,gear:S.gear+1,distance:S.distance,elapsed:S.time,camera:camMode,route:world.inspect?.(),
  timeOfDay:settings.hour,timeFlow:settings.timeFlow,paused:S.paused,muted:!settings.music||!nativeAudioAvailable,started:S.started,fish:S.fish,
  achievements:achieved.size}),
  action(a,on,v){const map={steerLeft:'left',steerRight:'right',pedal:'up',brake:'down'};
@@ -75,7 +87,7 @@ const drawWx=createOverlay(renderer,{
   else if(['helmet','scarf','autopilot','autoGear','bloom'].includes(a)){settings[a]=!settings[a];if(a==='scarf')scarf.mesh.visible=settings.scarf;}
  }});
 (globalThis.GameGlobal||globalThis).__pelican=window.__pelican;
-(globalThis.GameGlobal||globalThis).__pelicanWxState=()=>({S,camMode});
+(globalThis.GameGlobal||globalThis).__pelicanWxState=()=>({S,camMode,route:world.inspect?.()});
 `;
 }
 const out=path.join(here,'dist');fs.mkdirSync(out,{recursive:true});

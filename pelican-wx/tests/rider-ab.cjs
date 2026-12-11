@@ -90,7 +90,14 @@ window.wx={getWindowInfo:metrics,getSystemInfoSync:metrics,createCanvas:()=>cv,c
      }
      fit.push(Number(firstPersonHidden));
     }
-    return {checks,footprint,modes,lengths,poses,wind,surfaceChecks,fit};
+    const route=[];
+    if(window.__pelicanWxState().route){
+     for(const x of [0,146.5,147,223.5,224,437.5,438,478,583.5,584,720,867]){
+      S.distance=x;window.step(1);
+      route.push(window.__pelicanWxState().route.beat);
+     }
+    }
+    return {checks,footprint,modes,lengths,poses,wind,surfaceChecks,fit,route};
    });
    assert.deepEqual(errors,[]);
    await p.close();
@@ -107,6 +114,7 @@ window.wx={getWindowInfo:metrics,getSystemInfoSync:metrics,createCanvas:()=>cv,c
   assert(human.checks.brake.speed<human.checks.left.speed);
   assert.equal(human.lengths.length,2);
   for(const hit of human.lengths){assert(hit.nodes);assert.equal(hit.sole,0);assert(hit.hand<0.003);}
+  if(process.env.REQUIRE_GORGE){assert.deepEqual(human.route,['cleft','cleft','reveal','reveal','bridge','bridge','approach','overlook','overlook','return','cleft','reveal']);assert.deepEqual(pelican.route,[]);}
   if(process.env.REQUIRE_BLENDER_RIDER){assert.equal(human.fit.length,5);assert(human.fit.slice(0,4).every(x=>x<.0001),JSON.stringify(human.fit));assert.equal(human.fit[4],1);}
   if(process.env.REQUIRE_SCULPT)assert.equal(human.surfaceChecks,40);
   if(process.env.REQUIRE_RIDER_WIND)assert(human.wind,'Speed-varying appearance must be present');
@@ -122,6 +130,6 @@ window.wx={getWindowInfo:metrics,getSystemInfoSync:metrics,createCanvas:()=>cv,c
    assert(slowDown[0]<fast.amount && slowDown[0]>slowDown[1] && slowDown[1]>slowDown[2] && slowDown[2]>0.25);
    assert(settled.amount<0.005);
   }
-  console.log(JSON.stringify({match:true,poses:pelican.poses.length,states:Object.keys(human.checks),modes:human.modes,contacts:human.lengths,wind:human.wind}));
+  console.log(JSON.stringify({match:true,route:human.route,poses:pelican.poses.length,states:Object.keys(human.checks),modes:human.modes,contacts:human.lengths,wind:human.wind}));
  }finally{if(b)await b.close();server.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

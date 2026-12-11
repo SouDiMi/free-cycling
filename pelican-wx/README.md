@@ -53,3 +53,8 @@ node tests/rider-ab.cjs dist/game.js "$env:TEMP/free-cycling-pelican-ab.js"
 默认 `node build.mjs` 构建已确认衣物的 Blender 角色版本。程序化人类版仍可通过 `FREE_CYCLING_RIDER=human` 生成，鹈鹕版用 `pelican`。两者不依赖新资产。
 
 `assets/rider.wxpack` 包含 GLB、缩小后的 RGBA 纹理以及衣摆/发束的三组混合形状，支持离线读取。网页或微信模拟器验证通过不代表手机真机已验收。
+
+
+### 云潮断谷预览
+
+在 `prototype/cloud-gorge` 上，`node build.mjs` 默认构建云潮断谷；设置 `FREE_CYCLING_ROUTE=coast` 可在原型目录重建海岸场景。海岸独立工作副本不受这个目录构建影响。峡谷版的动作与 UI 布局不变，先验景观构图；手机帧率未实测。

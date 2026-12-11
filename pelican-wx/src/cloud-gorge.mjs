@@ -1,0 +1,246 @@
+import * as T from 'three';
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
+
+export const CLOUD_ROUTE = Object.freeze({
+  name:'Cloud-Tide Gorge', loop:720, cleft:[0,147], reveal:[147,224], bridge:[224,438], overlook:[478,584]
+});
+const LOOP=CLOUD_ROUTE.loop, TAU=2*Math.PI;
+const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
+const clamp=T.MathUtils.clamp, s=(x,a,b)=>T.MathUtils.smoothstep(x,a,b);
+const mod=(x,n)=>((x%n)+n)%n;
+const rand=(seed)=>()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296;};
+export function gorgeBeat(d){
+ const x=mod(d,LOOP);
+ return x<147?'cleft':x<224?'reveal':x<438?'bridge':x<478?'approach':x<584?'overlook':'return';
+}
+const stoneGrades=['#46565a','#67706a','#8b8875','#ae9a7c'].map(x=>new T.Color(x));
+function terrainGeom(v,c,idx){
+ const g=new T.BufferGeometry();
+ g.setAttribute('position',new T.Float32BufferAttribute(v,3));
+ g.setAttribute('color',new T.Float32BufferAttribute(c,3));
+ g.setIndex(idx);g.computeVertexNormals();return g;
+}
+const tint=new T.Color();
+function rockPaint(c,h,noise,warm=0){
+ tint.copy(stoneGrades[0]).lerp(stoneGrades[1],s(h,.02,.69))
+   .lerp(stoneGrades[2],clamp(noise*.36+h*.25,0,.74))
+   .lerp(stoneGrades[3],warm*s(h,.27,.95));
+ tint.multiplyScalar(.76+.33*noise);
+ c.push(tint.r,tint.g,tint.b);
+}
+
+// Water-cut cliff sides. Offset the slot in the middle distance rather than
+// blocking the playable road: the older rider/steering equations stay intact.
+function wall(side,x0,x1,fadeIn,fadeOut,which){
+ const rows=15,cols=Math.round((x1-x0)/3)+1,v=[],c=[],idx=[];
+ for(let i=0;i<cols;i++){
+  const x=T.MathUtils.lerp(x0,x1,i/(cols-1));
+  const fade=s(x,x0,x0+fadeIn)*(1-s(x,x1-fadeOut,x1));
+  const off=side>0?5.4:4.25;
+  const edge=off+1.0*Math.sin(x*.058+side)+.55*Math.cos(x*.128)+
+    (side<0?11*s(x,120,161):5*s(x,132,184));
+  const peak=(21+6*Math.sin(x*.059)+3*Math.sin(x*.19+side)+5*which)*(.23+.77*fade);
+  for(let j=0;j<rows;j++){
+   const h=j/(rows-1), strata=Math.sin(h*66+x*.045)*.18+Math.sin(h*17-x*.3)*.24;
+   const bulge=.61*Math.sin(x*.47+h*19)+.35*Math.cos(x*.8+h*28);
+   const y=-5+h*(peak+5)+(.38*Math.sin(x*.63+h*31))*(h>0?1:0);
+   const z=side*(edge+Math.pow(h,2.05)*22+(1-h)*1.0+bulge+strata+(1-fade)*9);
+   v.push(x,y,z);
+   rockPaint(c,h,clamp(.51+strata+(side>0?.14:0)+bulge*.15,0,1),side>0?.45:.11);
+   if(i<cols-1&&j<rows-1){
+    const k=i*rows+j;
+    idx.push(k,k+rows+1,k+rows,k,k+1,k+rows+1);
+   }
+  }
+ }
+ return terrainGeom(v,c,idx);
+}
+function spire(cx,cz,sx,sz,h,lower,seed,bias=0){
+ const rng=rand(seed),v=[],c=[],idx=[],rings=19,N=12;
+ const rim=Array.from({length:N},()=>.80+rng()*.38);
+ for(let j=0;j<rings;j++){
+  const f=j/(rings-1), y=lower+f*(h-lower);
+  const shrink=f>.84?T.MathUtils.lerp(.76,.14,s(f,.84,1)):1.15-.35*f+.13*Math.sin(f*10+seed);
+  const east=Math.sin(f*5.1+seed)*sx*.17+sx*f*bias;
+  for(let k=0;k<N;k++){
+   const a=k*TAU/N,w=shrink*rim[k]*(.96+.12*Math.sin(j*1.2+k*6.1+seed));
+   v.push(cx+east+Math.cos(a)*sx*w,y+Math.sin(a*3.1+seed)*5*(.3+f*.6),cz+Math.sin(a)*sz*w+sz*f*.27);
+   rockPaint(c,f,clamp(.52+.16*Math.cos(a)+.21*Math.sin(j*1.7+k*.9)+rng()*.16,0,1),.24);
+   if(j<rings-1){const i=j*N+k,b=j*N+(k+1)%N;idx.push(i,b+N,b,i,i+N,b+N);}
+  }
+ }
+ for(let k=1;k<N-1;k++)idx.push((rings-1)*N,(rings-1)*N+k,(rings-1)*N+k+1);
+ return terrainGeom(v,c,idx);
+}
+function arch(){
+ const v=[],c=[],idx=[],rings=61,N=17;
+ for(let j=0;j<rings;j++){
+  const t=j/(rings-1),a=t*Math.PI;
+  const ct=V(326+19*Math.cos(a),-36+91*Math.pow(Math.sin(a),.91),-29+55*Math.cos(a));
+  const refA=V(326+19*Math.cos(a+.003),-36+91*Math.pow(Math.max(0,Math.sin(a+.003)),.91),-29+55*Math.cos(a+.003));
+  const refB=V(326+19*Math.cos(a-.003),-36+91*Math.pow(Math.max(0,Math.sin(a-.003)),.91),-29+55*Math.cos(a-.003));
+  const f=refA.sub(refB).normalize(),u=V(1,0,0).addScaledVector(f,-f.x).normalize(),z=V().crossVectors(f,u).normalize();
+  for(let k=0;k<N;k++){
+   const b=k*TAU/N, skew=1+.13*Math.sin(k*3.5+j*.93)+.09*Math.cos(k*7.4+j*.33);
+   const r=(8.7+11*Math.cos(a)**4+2*Math.sin(a*9)**2)*skew;
+   const p=ct.clone().addScaledVector(u,Math.cos(b)*r*.79).addScaledVector(z,Math.sin(b)*r);
+   v.push(p.x,p.y,p.z);
+   rockPaint(c,s(p.y,-41,55),clamp(.5+.27*Math.cos(b)+.18*Math.sin(j*1.7+k*.9),0,1),.72);
+   if(j<rings-1){const i=j*N+k,bn=j*N+(k+1)%N;idx.push(i,bn,bn+N,i,bn+N,i+N);}
+  }
+ }
+ return terrainGeom(v,c,idx);
+}
+
+function shelf(x0,x1,edgeWidth,seed){
+ const v=[],c=[],ix=[],n=Math.ceil((x1-x0)/3)+1,rows=16;
+ for(let i=0;i<n;i++){
+  const x=T.MathUtils.lerp(x0,x1,i/(n-1)),a=.55*Math.sin(x*.027)+.27*Math.sin(x*.11+seed);
+  const width=edgeWidth+2.2*a;
+  for(let j=0;j<rows;j++){
+   const k=(j/(rows-1))*2-1,z=k*width,z0=Math.abs(z);
+   const h=-.09-22*Math.pow(s(z0,3.7,width),2.1)
+     +s(z0,4,7)*(.19*Math.sin(x*.59+z*1.15)+.32*Math.sin(x*.2+z));
+   v.push(x,h,z);rockPaint(c,1-s(z0,3.9,width),.52+.16*a+.10*Math.sin(x*.49+z*3),.18);
+   if(i<n-1&&j<rows-1){const b=i*rows+j;ix.push(b,b+1,b+rows,b+1,b+rows+1,b+rows);}
+  }
+ }
+ return terrainGeom(v,c,ix);
+}
+
+function addStrips(root){
+ const rng=rand(165),pix=new Uint8Array(128*64*4);
+ for(let y=0;y<64;y++)for(let x=0;x<128;x++){
+  const i=(y*128+x)*4, j=76+(rng()-.5)*22 + Math.cos(x*.1)*2 + Math.cos(y*.4+x*.2)*2;
+  pix.set([j+2,j+1,j,255],i);
+ }
+ const map=new T.DataTexture(pix,128,64,T.RGBAFormat);
+ map.colorSpace=T.SRGBColorSpace;map.needsUpdate=true;
+ map.wrapS=map.wrapT=T.RepeatWrapping;map.magFilter=T.LinearFilter;map.minFilter=T.LinearMipmapLinearFilter;map.generateMipmaps=true;
+ const tarmac=new T.MeshStandardMaterial({color:0xb0a794,map,roughness:.98});
+ const deckMat=new T.MeshStandardMaterial({color:0x8c8b7f,map,roughness:1});
+ function strip(x0,x1,z0,z1,y,mat){
+  const g=new T.BufferGeometry();
+  g.setAttribute('position',new T.Float32BufferAttribute([x0,y,z0,x1,y,z0,x1,y,z1,x0,y,z1],3));
+  g.setAttribute('uv',new T.Float32BufferAttribute([x0*.16,z0*.27,x1*.16,z0*.27,x1*.16,z1*.27,x0*.16,z1*.27],2));
+  g.setIndex([0,2,1,0,3,2]);g.computeVertexNormals();
+  const q=new T.Mesh(g,mat);q.receiveShadow=true;root.add(q);return q;
+ }
+ strip(-30,LOOP+24,-3,3,-.025,tarmac);
+ strip(218,443,-3.26,3.26,-.071,deckMat);
+ const curb=new T.MeshStandardMaterial({color:0xb9a789,roughness:.91});
+ const concrete=new T.MeshStandardMaterial({color:0x635d4f,roughness:1});
+ const timbers=new T.MeshStandardMaterial({color:0x63503c,roughness:.90});
+ const stripe=new T.MeshStandardMaterial({color:0xd0c9a8,roughness:.92});
+ for(const side of [-1,1])strip(0,LOOP,side*2.79-.028,side*2.79+.028,-.017,stripe);
+ const box=(x,y,z,w,h,d)=>new T.BoxGeometry(w,h,d).translate(x,y,z);
+ const pack=(g,m,cast=false)=>{if(!g.length)return;const q=new T.Mesh(mergeGeometries(g),m);q.castShadow=cast;q.receiveShadow=true;root.add(q);for(const x of g)x.dispose();return q;};
+ let a=[],b=[],r=[],lamp=[],mark=[];
+ for(let x=0;x<=LOOP;x+=9)mark.push(box(x,-.019,0,3.5,.006,.055));
+ for(let x=219;x<443;x+=3.8){
+  for(const side of [-1,1]){
+   a.push(box(x,.420,side*3.1,.14,.90,.20));
+   r.push(box(x+1.9,.69,side*3.1,3.84,.045,.043));
+  }
+ }
+ b.push(box(330,-1.09,0,222,2.08,6.41));
+ for(let x=243;x<440;x+=32)b.push(box(x,-7,0,3.8,13,5.1));
+ for(const side of [-1,1]){
+  for(const x of [45,126,191,454,524,566,644]){
+   lamp.push(box(x,.54,side*3.02,.19,1.09,.19));a.push(box(x,1.1,side*3.02,.30,.17,.29));
+  }
+ }
+ // Raised lookout sits just off the original travel lanes. No compulsory camera move.
+ strip(484,550,-10.4,-2.8,-.065,deckMat);
+ b.push(box(517,-1.35,-6.62,66,2.56,7.55));
+ for(let x=486;x<=548;x+=4.3){a.push(box(x,.40,-10.2,.19,.94,.24));r.push(box(x+2.11,.695,-10.2,4.55,.06,.062));}
+ for(const x of [501,530]){
+  a.push(box(x-.84,.205,-8.3,.22,.42,.6),box(x+.84,.205,-8.3,.22,.42,.6));
+  r.push(box(x,.46,-8.3,2.10,.11,.63));
+ }
+ pack(a,curb);pack(b,concrete);pack(r,timbers);pack(mark,stripe);pack(lamp,timbers);
+}
+
+function createClouds(scene){
+ const u={uOffset:{value:0},uFlow:{value:0},uNight:{value:0}};
+ const g=new T.PlaneGeometry(1700,1160,1,1);g.rotateX(-Math.PI/2);
+ const m=new T.ShaderMaterial({uniforms:u,transparent:false,side:T.DoubleSide,
+ vertexShader:`
+ varying vec3 vWorld;
+ void main(){vec4 w=modelMatrix*vec4(position,1.);vWorld=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}
+ `,
+ fragmentShader:`
+ varying vec3 vWorld;
+ uniform float uOffset,uFlow,uNight;
+ float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+ float no(vec2 p){vec2 i=floor(p),f=fract(p);vec2 w=f*f*(3.-2.*f);
+  return mix(mix(h(i),h(i+vec2(1,0)),w.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),w.x),w.y);}
+ float fb(vec2 a){return no(a)*.56+no(a*2.03+13.)*.27+no(a*4.17+3.)*.12+no(a*8.1)*.05;}
+ void main(){
+  vec2 p=vec2(vWorld.x+uOffset,vWorld.z)*.040-vec2(uFlow*.037,uFlow*.021);
+  vec2 warp=vec2(no(p*.35+19.), no(p*.42-7.));
+  float n=fb(p+warp*2.);
+  float ne=fb(p+warp*2.+vec2(-.13,.13));
+  float top=smoothstep(.43,.73,n);
+  float edge=clamp((n-ne)*8.,-.6,.6);
+  vec3 c=mix(vec3(.32,.49,.59),vec3(.91,.85,.74),top);
+  c+=edge*vec3(.41,.39,.31);
+  float d=length(vWorld-cameraPosition);
+  c=mix(c,vec3(.59,.70,.71),smoothstep(55.,530.,d)*.83);
+  c=mix(c,c*vec3(.31,.41,.62),uNight*.82);
+  gl_FragColor=vec4(c,1.);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+ }
+ `});
+ const mesh=new T.Mesh(g,m);mesh.position.set(130,-29,0);scene.add(mesh);return u;
+}
+export function createCloudGorge(scene){
+ const groups=[];
+ const rockM=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.99});
+ const root=new T.Group();root.name='Cloud Gorge route / visual-only';
+ addStrips(root);
+ const near=[wall(-1,-18,180,22,43,0),wall(1,-10,209,16,39,1),wall(1,444,605,24,37,0),
+   wall(-1,594,742,37,25,0),wall(1,611,753,35,29,1),arch(),shelf(-26,225,12,201),shelf(437,744,14,72)];
+ for(const q of [
+  [174,-21,16,16,26,-61,28,.22],[199,-56,20,11,35,-68,344,-.1],[244,52,22,18,28,-55,77,-.2],
+  [289,-60,19,22,24,-70,55,.14],[334,22,20,17,27,-65,64,-.2],
+  [399,68,18,12,55,-60,72,.2],[459,31,25,27,37,-66,973,-.12],
+  [536,-24,19,13,-2,-86,263,.16],[543,-46,16,23,21,-70,148,.16],[590,23,24,19,24,-57,175,.11]
+ ])near.push(spire(...q));
+ const all=new T.Mesh(mergeGeometries(near),rockM);all.castShadow=true;all.receiveShadow=true;root.add(all);
+ near.forEach(g=>g.dispose());
+ // Near grass gives scale at the canyon mouth; there is no foliage across the span.
+ const rng=rand(2944),v=[],c=[],ix=[];
+ for(let i=0;i<880;i++){
+  const x=rng()*LOOP, side=rng()>.5?1:-1;
+  if((x>192&&x<463)||(x>486&&x<550&&side<0))continue;
+  const z=side*(2.99+rng()*.5),l=.09+rng()*.32,w=.016+rng()*.021;
+  tint.set(rng()>.3?'#607657':'#b19d65').multiplyScalar(.80+rng()*.38);
+  const j=v.length/3;v.push(x-w,0,z,x+w,0,z+.03,x+.07,l,z+(rng()-.5)*.19);
+  for(let k=0;k<3;k++)c.push(tint.r,tint.g,tint.b);
+  ix.push(j,j+1,j+2);
+ }
+ root.add(new T.Mesh(terrainGeom(v,c,ix),new T.MeshStandardMaterial({vertexColors:true,roughness:1,side:T.DoubleSide})));
+ for(let i=0;i<3;i++){const q=i===1?root:root.clone();groups.push(q);scene.add(q);}
+ const farSet=[],more=rand(1047);
+ for(let i=0;i<32;i++){
+  const x=-185+more()*1050,z=(i%2?1:-1)*(75+more()*270);
+  farSet.push(spire(x,z,14+more()*39,12+more()*30,9+more()*75,-95,i+2297,.19*(i%2?1:-1)));
+ }
+ const far=new T.Mesh(mergeGeometries(farSet),rockM);scene.add(far);farSet.forEach(x=>x.dispose());
+ const clouds=createClouds(scene);
+ return {
+  group:root, ffMat:{uniforms:{uScale:{value:1}}},
+  lampPositions(_d,out){out.forEach(v=>v.set(-4000,40,0));return out;},
+  terrainHeight(_x,z){return Math.abs(z)<3.34?-.025:-29;},
+  inspect:()=>({name:CLOUD_ROUTE.name,beat:root.userData.beat,meters:root.userData.meters}),
+  update(distance,_dt,t,env){
+   const k=mod(distance,LOOP);
+   groups.forEach((r,i)=>{r.position.x=(i-1)*LOOP-k; r.visible=i===1||(i===0&&k<100)||(i===2&&k>360);});
+   far.position.x=(360-k)*.46;
+   clouds.uOffset.value=k;clouds.uFlow.value=t;clouds.uNight.value=env.night;
+   root.userData.beat=gorgeBeat(distance);root.userData.meters=k;
+  },
+ };
+}
