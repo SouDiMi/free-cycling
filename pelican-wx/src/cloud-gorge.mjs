@@ -237,6 +237,91 @@ function createClouds(scene){
  const mesh=new T.Mesh(g,m);mesh.position.set(130,-39,0);mesh.frustumCulled=false;
  mesh.name='Cloud Gorge / rolling cloud banks';scene.add(mesh);return u;
 }
+
+// The underlying surface gives a cheap horizon. These bounded banks are
+// sampled through their interior, so their silhouettes and depth follow the
+// actual camera ray, not a camera-facing card.
+const volumeBanks = [
+ // course x, altitude, lateral z, radii x/y/z
+ [187,-24,-44,19,10,15], [223,-33,-88,26,14,20],
+ [238,-29, 55,25,13,16], [277,-20,-48,26,13,19],
+ [321,-28,-107,41,17,29], [389,-27, 44,28,13,23],
+ [529,-23,-33,20,12,16], [570,-35,-86,39,18,28]
+];
+function makeVolumeBanks(scene,night){
+ const shell=new T.SphereGeometry(1,16,10);
+ const result=volumeBanks.map(([x,y,z,rx,ry,rz],i)=>{
+  if(y+ry>-4 || Math.abs(z)-rz<10)throw Error('Cloud bank enters riding or camera corridor');
+  const center=V(x,y,z),size=V(rx,ry,rz);
+  const mat=new T.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{
+   uCenter:{value:center},uSize:{value:size},uNight:night,uSeed:{value:i*1.71},
+  },
+  vertexShader:`
+  varying vec3 vCloudWorld;
+  void main(){
+   vec4 w=modelMatrix*vec4(position,1.);
+   vCloudWorld=w.xyz;
+   gl_Position=projectionMatrix*viewMatrix*w;
+  }
+  `,
+  fragmentShader:`
+  varying vec3 vCloudWorld;
+  uniform vec3 uCenter,uSize;
+  uniform float uNight,uSeed;
+  float puff(vec3 p,vec3 offset,float r){
+   vec3 q=p-offset;
+   return 1.-dot(q,q)/(r*r);
+  }
+  float density(vec3 p){
+   float t=max(puff(p,vec3(-.34,-.10,.08),.59),puff(p,vec3(.03,.11,-.15),.68));
+   t=max(t,puff(p,vec3(.38,-.08,.17),.52));
+   t=max(t,puff(p,vec3(-.11,.29,.26),.46));
+   float breakups=sin(p.x*24.+p.y*7.+uSeed)*sin(p.z*24.-p.y*13.+uSeed);
+   t+=.065*breakups+.075*sin(p.x*12.+p.z*17.)*sin(p.y*21.-uSeed);
+   return smoothstep(.10,.80,t);
+  }
+  void main(){
+   vec3 o=(cameraPosition-uCenter)/uSize;
+   vec3 d=normalize((vCloudWorld-cameraPosition)/uSize);
+   float b=dot(o,d),disc=b*b-dot(o,o)+1.;
+   if(disc<=0.)discard;
+   float r=sqrt(disc),entry=max(0.,-b-r),stepLen=(-b+r-entry)/8.;
+   if(stepLen<=0.)discard;
+   vec3 color=vec3(0.);float alpha=0.;
+   for(int i=0;i<8;i++){
+    vec3 p=o+d*(entry+(float(i)+.5)*stepLen);
+    float den=density(p);
+    float a=(1.-exp(-den*stepLen*3.75))*(1.-alpha);
+    float key=smoothstep(-.52,.61,p.y-p.x*.36-p.z*.14);
+    vec3 lit=mix(vec3(.49,.64,.75),vec3(1.00,.92,.78),key);
+    color+=lit*a;alpha+=a;
+   }
+   if(alpha<.012)discard;
+   float distanceFade=1.-smoothstep(211.,303.,length(vCloudWorld-cameraPosition));
+   if(distanceFade<.001)discard;
+   float haze=1.-exp(-length(vCloudWorld-cameraPosition)*.002);
+   vec3 c=mix(color/alpha,vec3(.69,.78,.83),haze*.72);
+   c=mix(c,c*vec3(.24,.36,.56),uNight*.86);
+   gl_FragColor=vec4(c,alpha*distanceFade);
+   #include <tonemapping_fragment>
+   #include <colorspace_fragment>
+  }
+  `});
+  const mesh=new T.Mesh(shell,mat);
+  mesh.name='Cloud Gorge / compact volume '+i;
+  mesh.position.copy(center);mesh.scale.copy(size);scene.add(mesh);
+  return {mesh,center,x,y,z,i};
+ });
+ return {update(k,t){
+  for(const {mesh,center,x,y,z,i} of result){
+   const dx=mod(x-k+LOOP*.5,LOOP)-LOOP*.5;
+   center.set(dx+Math.sin(t*.082+i)*3.8,y+Math.sin(t*.11+i*1.3)*.95,z+Math.cos(t*.077+i)*2.4);
+   mesh.position.copy(center);
+   mesh.visible=Math.abs(dx)<348;
+  }
+ }, count:result.length};
+}
+
 export function createCloudGorge(scene){
  const groups=[];
  const rockM=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.99});
@@ -248,7 +333,7 @@ export function createCloudGorge(scene){
   // Frame the gap with rock at the road edge; keep the brighter left-hand
   // horizon free before the bridge. None of these rocks touch a ride lane.
   [182,30,14,12,31,-63,28,.22],[225,-73,18,15,18,-68,344,-.1],[249,60,19,13,32,-55,77,-.2],
-  [289,-90,16,15,28,-70,55,.14],[345,45,18,15,31,-65,64,-.2],
+  [191,-36,8,9,15,-42,661,.18],[289,-90,16,15,28,-70,55,.14],[345,45,18,15,31,-65,64,-.2],
   [399,68,18,12,55,-60,72,.2],[459,31,25,27,37,-66,973,-.12],
   [536,-24,19,13,-2,-86,263,.16],[543,-46,16,23,21,-70,148,.16],[590,23,24,19,24,-57,175,.11]
  ])near.push(spire(...q));
@@ -275,15 +360,17 @@ export function createCloudGorge(scene){
  const farMat=rockM.clone();farMat.color.set(0xb6cbd7);
  const far=new T.Mesh(mergeGeometries(farSet),farMat);scene.add(far);farSet.forEach(x=>x.dispose());
  const clouds=createClouds(scene);
+ const banks=makeVolumeBanks(scene,clouds.uNight);
  return {
   group:root, ffMat:{uniforms:{uScale:{value:1}}},
   lampPositions(_d,out){out.forEach(v=>v.set(-4000,40,0));return out;},
   terrainHeight(_x,z){return Math.abs(z)<3.34?-.025:-29;},
-  inspect:()=>({name:CLOUD_ROUTE.name,beat:root.userData.beat,meters:root.userData.meters}),
+  inspect:()=>({name:CLOUD_ROUTE.name,beat:root.userData.beat,meters:root.userData.meters,volumeBanks:banks.count}),
   update(distance,_dt,t,env){
    const k=mod(distance,LOOP);
    groups.forEach((r,i)=>{r.position.x=(i-1)*LOOP-k; r.visible=i===1||(i===0&&k<100)||(i===2&&k>360);});
    far.position.x=(360-k)*.46;
+   banks.update(k,t);
    clouds.uOffset.value=k;clouds.uFlow.value=t;clouds.uNight.value=env.night;
    root.userData.beat=gorgeBeat(distance);root.userData.meters=k;
   },

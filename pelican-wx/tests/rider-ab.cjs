@@ -90,14 +90,14 @@ window.wx={getWindowInfo:metrics,getSystemInfoSync:metrics,createCanvas:()=>cv,c
      }
      fit.push(Number(firstPersonHidden));
     }
-    const route=[];
+    const route=[],volumeCounts=[];
     if(window.__pelicanWxState().route){
      for(const x of [0,146.5,147,223.5,224,437.5,438,478,583.5,584,720,867]){
       S.distance=x;window.step(1);
-      route.push(window.__pelicanWxState().route.beat);
+      const view=window.__pelicanWxState().route;route.push(view.beat);volumeCounts.push(view.volumeBanks);
      }
     }
-    return {checks,footprint,modes,lengths,poses,wind,surfaceChecks,fit,route};
+    return {checks,footprint,modes,lengths,poses,wind,surfaceChecks,fit,route,volumeCounts};
    });
    assert.deepEqual(errors,[]);
    await p.close();
@@ -114,7 +114,7 @@ window.wx={getWindowInfo:metrics,getSystemInfoSync:metrics,createCanvas:()=>cv,c
   assert(human.checks.brake.speed<human.checks.left.speed);
   assert.equal(human.lengths.length,2);
   for(const hit of human.lengths){assert(hit.nodes);assert.equal(hit.sole,0);assert(hit.hand<0.003);}
-  if(process.env.REQUIRE_GORGE){assert.deepEqual(human.route,['cleft','cleft','reveal','reveal','bridge','bridge','approach','overlook','overlook','return','cleft','reveal']);assert.deepEqual(pelican.route,[]);}
+  if(process.env.REQUIRE_GORGE){assert.deepEqual(human.route,['cleft','cleft','reveal','reveal','bridge','bridge','approach','overlook','overlook','return','cleft','reveal']);assert.deepEqual(pelican.route,[]);if(process.env.REQUIRE_GORGE_VOLUME)assert.deepEqual(human.volumeCounts,Array(12).fill(8));}
   if(process.env.REQUIRE_BLENDER_RIDER){assert.equal(human.fit.length,5);assert(human.fit.slice(0,4).every(x=>x<.0001),JSON.stringify(human.fit));assert.equal(human.fit[4],1);}
   if(process.env.REQUIRE_SCULPT)assert.equal(human.surfaceChecks,40);
   if(process.env.REQUIRE_RIDER_WIND)assert(human.wind,'Speed-varying appearance must be present');
