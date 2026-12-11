@@ -13,7 +13,7 @@ export function gorgeBeat(d){
  const x=mod(d,LOOP);
  return x<147?'cleft':x<224?'reveal':x<438?'bridge':x<478?'approach':x<584?'overlook':'return';
 }
-const stoneGrades=['#46565a','#67706a','#8b8875','#ae9a7c'].map(x=>new T.Color(x));
+const stoneGrades=['#344852','#596b6c','#888b79','#c39e73'].map(x=>new T.Color(x));
 function terrainGeom(v,c,idx){
  const g=new T.BufferGeometry();
  g.setAttribute('position',new T.Float32BufferAttribute(v,3));
@@ -21,32 +21,39 @@ function terrainGeom(v,c,idx){
  g.setIndex(idx);g.computeVertexNormals();return g;
 }
 const tint=new T.Color();
-function rockPaint(c,h,noise,warm=0){
+function rockPaint(c,h,noise,warm=0,x=0,y=0){
+ // Long sediment seams, interrupted by broken ledges. The stripes use course
+ // coordinates, so they keep the same direction across neighboring cliffs.
+ const bed=y+x*.072+Math.sin(x*.067)*.72;
+ const seams=Math.pow(.5+.5*Math.cos(bed*1.23),9);
+ const ribs=.5+.5*Math.sin(bed*.41+.4*Math.cos(x*.092));
+
  tint.copy(stoneGrades[0]).lerp(stoneGrades[1],s(h,.02,.69))
    .lerp(stoneGrades[2],clamp(noise*.36+h*.25,0,.74))
    .lerp(stoneGrades[3],warm*s(h,.27,.95));
- tint.multiplyScalar(.76+.33*noise);
+ tint.multiplyScalar(.72+.27*noise+.075*ribs-.23*seams);
  c.push(tint.r,tint.g,tint.b);
 }
 
 // Water-cut cliff sides. Offset the slot in the middle distance rather than
 // blocking the playable road: the older rider/steering equations stay intact.
 function wall(side,x0,x1,fadeIn,fadeOut,which){
- const rows=15,cols=Math.round((x1-x0)/3)+1,v=[],c=[],idx=[];
+ const rows=33,cols=Math.round((x1-x0)/2.45)+1,v=[],c=[],idx=[];
  for(let i=0;i<cols;i++){
   const x=T.MathUtils.lerp(x0,x1,i/(cols-1));
   const fade=s(x,x0,x0+fadeIn)*(1-s(x,x1-fadeOut,x1));
   const off=side>0?5.4:4.25;
   const edge=off+1.0*Math.sin(x*.058+side)+.55*Math.cos(x*.128)+
-    (side<0?11*s(x,120,161):5*s(x,132,184));
+    (side<0?22*s(x,137,181):8*s(x,148,197));
   const peak=(21+6*Math.sin(x*.059)+3*Math.sin(x*.19+side)+5*which)*(.23+.77*fade);
   for(let j=0;j<rows;j++){
    const h=j/(rows-1), strata=Math.sin(h*66+x*.045)*.18+Math.sin(h*17-x*.3)*.24;
    const bulge=.61*Math.sin(x*.47+h*19)+.35*Math.cos(x*.8+h*28);
    const y=-5+h*(peak+5)+(.38*Math.sin(x*.63+h*31))*(h>0?1:0);
-   const z=side*(edge+Math.pow(h,2.05)*22+(1-h)*1.0+bulge+strata+(1-fade)*9);
+   const seam=(.5+.5*Math.sin((y+x*.072)*1.2))**5;
+   const z=side*(edge+Math.pow(h,1.95)*23+(1-h)*1.0+bulge+strata+seam*.62+(1-fade)*9);
    v.push(x,y,z);
-   rockPaint(c,h,clamp(.51+strata+(side>0?.14:0)+bulge*.15,0,1),side>0?.45:.11);
+   rockPaint(c,h,clamp(.51+strata+(side>0?.14:0)+bulge*.15,0,1),side>0?.28:.03,x,y);
    if(i<cols-1&&j<rows-1){
     const k=i*rows+j;
     idx.push(k,k+rows+1,k+rows,k,k+1,k+rows+1);
@@ -65,7 +72,7 @@ function spire(cx,cz,sx,sz,h,lower,seed,bias=0){
   for(let k=0;k<N;k++){
    const a=k*TAU/N,w=shrink*rim[k]*(.96+.12*Math.sin(j*1.2+k*6.1+seed));
    v.push(cx+east+Math.cos(a)*sx*w,y+Math.sin(a*3.1+seed)*5*(.3+f*.6),cz+Math.sin(a)*sz*w+sz*f*.27);
-   rockPaint(c,f,clamp(.52+.16*Math.cos(a)+.21*Math.sin(j*1.7+k*.9)+rng()*.16,0,1),.24);
+   rockPaint(c,f,clamp(.52+.16*Math.cos(a)+.21*Math.sin(j*1.7+k*.9)+rng()*.16,0,1),.28,v[v.length-3],v[v.length-2]);
    if(j<rings-1){const i=j*N+k,b=j*N+(k+1)%N;idx.push(i,b+N,b,i,i+N,b+N);}
   }
  }
@@ -85,7 +92,7 @@ function arch(){
    const r=(8.7+11*Math.cos(a)**4+2*Math.sin(a*9)**2)*skew;
    const p=ct.clone().addScaledVector(u,Math.cos(b)*r*.79).addScaledVector(z,Math.sin(b)*r);
    v.push(p.x,p.y,p.z);
-   rockPaint(c,s(p.y,-41,55),clamp(.5+.27*Math.cos(b)+.18*Math.sin(j*1.7+k*.9),0,1),.72);
+   rockPaint(c,s(p.y,-41,55),clamp(.5+.27*Math.cos(b)+.18*Math.sin(j*1.7+k*.9),0,1),.88,p.x,p.y);
    if(j<rings-1){const i=j*N+k,bn=j*N+(k+1)%N;idx.push(i,bn,bn+N,i,bn+N,i+N);}
   }
  }
@@ -163,7 +170,7 @@ function addStrips(root){
 
 function createClouds(scene){
  const u={uOffset:{value:0},uFlow:{value:0},uNight:{value:0}};
- const g=new T.PlaneGeometry(1700,1160,1,1);g.rotateX(-Math.PI/2);
+ const g=new T.PlaneGeometry(1700,1420,1,1);g.rotateX(-Math.PI/2);
  const m=new T.ShaderMaterial({uniforms:u,transparent:false,side:T.DoubleSide,
  vertexShader:`
  varying vec3 vWorld;
@@ -179,14 +186,16 @@ function createClouds(scene){
  void main(){
   vec2 p=vec2(vWorld.x+uOffset,vWorld.z)*.040-vec2(uFlow*.037,uFlow*.021);
   vec2 warp=vec2(no(p*.35+19.), no(p*.42-7.));
-  float n=fb(p+warp*2.);
-  float ne=fb(p+warp*2.+vec2(-.13,.13));
-  float top=smoothstep(.43,.73,n);
-  float edge=clamp((n-ne)*8.,-.6,.6);
-  vec3 c=mix(vec3(.32,.49,.59),vec3(.91,.85,.74),top);
-  c+=edge*vec3(.41,.39,.31);
+  vec2 q=p*vec2(.87,1.16)+warp*2.2;
+  float banks=no(q*.34+8.);
+  float n=fb(q);
+  float crest=fb(q+vec2(-.22,.14));
+  float top=smoothstep(.40,.71,n*.78+banks*.22);
+  float edge=clamp((n-crest)*6.,-.52,.52);
+  vec3 c=mix(vec3(.18,.35,.48),vec3(.94,.88,.77),top);
+  c+=edge*vec3(.32,.32,.29);
   float d=length(vWorld-cameraPosition);
-  c=mix(c,vec3(.59,.70,.71),smoothstep(55.,530.,d)*.83);
+  c=mix(c,vec3(.53,.68,.75),smoothstep(70.,560.,d)*.79);
   c=mix(c,c*vec3(.31,.41,.62),uNight*.82);
   gl_FragColor=vec4(c,1.);
   #include <tonemapping_fragment>
@@ -203,8 +212,10 @@ export function createCloudGorge(scene){
  const near=[wall(-1,-18,180,22,43,0),wall(1,-10,209,16,39,1),wall(1,444,605,24,37,0),
    wall(-1,594,742,37,25,0),wall(1,611,753,35,29,1),arch(),shelf(-26,225,12,201),shelf(437,744,14,72)];
  for(const q of [
-  [174,-21,16,16,26,-61,28,.22],[199,-56,20,11,35,-68,344,-.1],[244,52,22,18,28,-55,77,-.2],
-  [289,-60,19,22,24,-70,55,.14],[334,22,20,17,27,-65,64,-.2],
+  // Frame the gap with rock at the road edge; keep the brighter left-hand
+  // horizon free before the bridge. None of these rocks touch a ride lane.
+  [182,30,14,12,31,-63,28,.22],[225,-73,18,15,18,-68,344,-.1],[249,60,19,13,32,-55,77,-.2],
+  [289,-90,16,15,28,-70,55,.14],[345,45,18,15,31,-65,64,-.2],
   [399,68,18,12,55,-60,72,.2],[459,31,25,27,37,-66,973,-.12],
   [536,-24,19,13,-2,-86,263,.16],[543,-46,16,23,21,-70,148,.16],[590,23,24,19,24,-57,175,.11]
  ])near.push(spire(...q));

@@ -58,3 +58,7 @@ node tests/rider-ab.cjs dist/game.js "$env:TEMP/free-cycling-pelican-ab.js"
 ### 云潮断谷预览
 
 在 `prototype/cloud-gorge` 上，`node build.mjs` 默认构建云潮断谷；设置 `FREE_CYCLING_ROUTE=coast` 可在原型目录重建海岸场景。海岸独立工作副本不受这个目录构建影响。峡谷版的动作与 UI 布局不变，先验景观构图；手机帧率未实测。
+
+### 出峡景观打磨
+
+峡口放开左侧云海，右侧保留近岩作取景框。验收时以默认跟随镜头沿路骑出峡口，不以手摆机位作为主视角。
