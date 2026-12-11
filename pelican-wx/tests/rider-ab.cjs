@@ -33,9 +33,9 @@ window.wx={getWindowInfo:metrics,getSystemInfoSync:metrics,createCanvas:()=>cv,c
     const {S,settings,pelican,jump,trick,ringBell,setCamMode,bike}=window.__pelican;
     const fields=['time','speed','distance','lane','crank','pedaling','airborne','trick','jumps','tricks','bells','fish','vy','gear'];
     const renderer=window.__pelican.renderer; renderer.render=()=>{}; // Browser simulator visual validation is separate.
-    const checks={}, footprint=[], lengths=[], modes=[], poses=[];
+    const checks={}, footprint=[], lengths=[], modes=[], poses=[]; let surfaceChecks=0;
     const clamp=x=>Math.round(x*1e9)/1e9;
-    const sample=(label,n)=>{window.step(n);checks[label]=Object.fromEntries(fields.map(k=>[k,typeof S[k]==='number'?clamp(S[k]):S[k]])); const q=pelican.mouth.position.clone();pelican.mouth.getWorldPosition(q);footprint.push(['mouth',...q.toArray().map(clamp)]);pelican.head.getWorldPosition(q);footprint.push(['head',...q.toArray().map(clamp)]); if(pelican.human)poses.push(pelican.human.limbs.flatMap(L=>[L.hip,L.knee,L.ankle,L.shoulder,L.elbow,L.wrist].flatMap(v=>v.toArray().map(clamp))));};
+    const sample=(label,n)=>{window.step(n);checks[label]=Object.fromEntries(fields.map(k=>[k,typeof S[k]==='number'?clamp(S[k]):S[k]])); const q=pelican.mouth.position.clone();pelican.mouth.getWorldPosition(q);footprint.push(['mouth',...q.toArray().map(clamp)]);pelican.head.getWorldPosition(q);footprint.push(['head',...q.toArray().map(clamp)]); if(pelican.human?.limbs[0].arm){for(const l of pelican.human.limbs)for(const part of [l.arm,l.trouser]){const geo=part.object.geometry; if(!geo.attributes.position.array.every(Number.isFinite)||!geo.attributes.normal.array.every(Number.isFinite))throw Error('Non-finite rider surface: '+label);surfaceChecks++;}} if(pelican.human)poses.push(pelican.human.limbs.flatMap(L=>[L.hip,L.knee,L.ankle,L.shoulder,L.elbow,L.wrist].flatMap(v=>v.toArray().map(clamp))));};
     const tap=(x,y)=>{window.touch('start',x,y);window.touch('end',x,y);};
     window.step(1);tap(422,240);sample('default',12);
     window.touch('start',760,271);sample('pedal',25);window.touch('end',760,271);
@@ -68,7 +68,7 @@ window.wx={getWindowInfo:metrics,getSystemInfoSync:metrics,createCanvas:()=>cv,c
      const settled=sampleAt(0);
      wind={idle,slow,cruise,fast,flutter,paused,slowDown,settled};
     }
-    return {checks,footprint,modes,lengths,poses,wind};
+    return {checks,footprint,modes,lengths,poses,wind,surfaceChecks};
    });
    assert.deepEqual(errors,[]);
    await p.close();
@@ -85,6 +85,7 @@ window.wx={getWindowInfo:metrics,getSystemInfoSync:metrics,createCanvas:()=>cv,c
   assert(human.checks.brake.speed<human.checks.left.speed);
   assert.equal(human.lengths.length,2);
   for(const hit of human.lengths){assert(hit.nodes);assert.equal(hit.sole,0);assert(hit.hand<0.003);}
+  if(process.env.REQUIRE_SCULPT)assert.equal(human.surfaceChecks,40);
   if(process.env.REQUIRE_RIDER_WIND)assert(human.wind,'Speed-varying appearance must be present');
   if(human.wind){
    const {idle,slow,cruise,fast,flutter,paused,slowDown,settled}=human.wind;
