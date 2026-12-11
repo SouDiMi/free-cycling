@@ -1,0 +1,75 @@
+const fs=require('node:fs'),http=require('node:http'),assert=require('node:assert/strict');
+const {chromium}=require(process.env.HUMAN_TEST_PLAYWRIGHT);
+const fixtures={
+  human:fs.readFileSync(process.argv[2]),
+  pelican:fs.readFileSync(process.argv[3]),
+};
+const html=`<!doctype html><style>body{margin:0}canvas{display:block}</style><canvas></canvas><script>
+let tick=0, pending=[];
+const cv=document.querySelector('canvas');window.canvas=cv;
+Object.defineProperty(performance,'now',{value:()=>tick*(1000/60)});
+window.requestAnimationFrame=cb=>pending.push(cb);
+window.step=(frames=1)=>{for(let n=0;n<frames;n++){tick++;const batch=pending;pending=[];batch.forEach(cb=>cb(performance.now()));}};
+let hooks={};
+window.touch=(kind,x,y,id=1)=>hooks[kind]({changedTouches:[{identifier:id,clientX:x,clientY:y}]});
+const metrics=()=>({windowWidth:844,windowHeight:390,screenWidth:844,screenHeight:390,pixelRatio:1});
+window.wx={getWindowInfo:metrics,getSystemInfoSync:metrics,createCanvas:()=>cv,createOffscreenCanvas:({width,height})=>Object.assign(document.createElement('canvas'),{width,height}),onTouchStart:f=>hooks.start=f,onTouchEnd:f=>hooks.end=f,onTouchMove:f=>hooks.move=f,onTouchCancel:f=>hooks.cancel=f};
+</script><script src="game.js"></script>`;
+(async()=>{
+ const server=http.createServer((req,res)=>{
+  const mode=req.url.split('/')[1];if(!fixtures[mode]){res.writeHead(404);res.end();return;}
+  const js=req.url.endsWith('game.js');res.setHeader('Content-Type',js?'text/javascript':'text/html');res.end(js?fixtures[mode]:html);
+ });
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));
+ let b;
+ try{
+  b=await chromium.launch({channel:'msedge',headless:true,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+  const samples={};
+  for(const mode of Object.keys(fixtures)){
+   const p=await b.newPage({viewport:{width:844,height:390},deviceScaleFactor:1,hasTouch:true});
+   const errors=[];p.on('pageerror',e=>errors.push(e.message));
+   await p.goto('http://127.0.0.1:'+server.address().port+'/'+mode+'/');
+   samples[mode]=await p.evaluate(()=>{
+    const {S,settings,pelican,jump,trick,ringBell,setCamMode,bike}=window.__pelican;
+    const fields=['time','speed','distance','lane','crank','pedaling','airborne','trick','jumps','tricks','bells','fish','vy','gear'];
+    const renderer=window.__pelican.renderer; renderer.render=()=>{}; // Browser simulator visual validation is separate.
+    const checks={}, footprint=[], lengths=[], modes=[];
+    const clamp=x=>Math.round(x*1e9)/1e9;
+    const sample=(label,n)=>{window.step(n);checks[label]=Object.fromEntries(fields.map(k=>[k,typeof S[k]==='number'?clamp(S[k]):S[k]])); const q=pelican.mouth.position.clone();pelican.mouth.getWorldPosition(q);footprint.push(['mouth',...q.toArray().map(clamp)]);pelican.head.getWorldPosition(q);footprint.push(['head',...q.toArray().map(clamp)]);};
+    const tap=(x,y)=>{window.touch('start',x,y);window.touch('end',x,y);};
+    window.step(1);tap(422,240);sample('default',12);
+    window.touch('start',760,271);sample('pedal',25);window.touch('end',760,271);
+    settings.cruise=4.9; // Below existing speed: exercise the base game's coasting branch.
+    sample('released',18);
+    window.touch('start',83,271);sample('left',12);window.touch('end',83,271);
+    window.touch('start',694,271);sample('brake',15);window.touch('end',694,271);
+    jump();sample('jump',12);sample('land',58);
+    trick();sample('trick',45);ringBell();sample('bell',175); sample('regrip',115);
+    for(const id of ['orbit','chase','side','cine','pov']){setCamMode(id,true);window.step(1);modes.push(window.__pelicanWxState().camMode);}
+    if(pelican.human){
+     const d=(p,q)=>p.distanceTo(q);
+     for(const L of pelican.human.limbs){
+      lengths.push({sole:d(L.solePoint,(L.s===-1?bike.anchors.pedalL:bike.anchors.pedalR).position),
+         hand:d(L.palm.position,L.gripPoint),nodes:[L.knee,L.ankle,L.wrist,L.elbow].every(v=>[v.x,v.y,v.z].every(Number.isFinite))});
+     }
+    }
+    return {checks,footprint,modes,lengths};
+   });
+   assert.deepEqual(errors,[]);
+   await p.close();
+  }
+  const {human,pelican}=samples; if(process.env.DEBUG_RIDER_AB)console.log(JSON.stringify(samples));
+  assert.deepEqual(human.checks,pelican.checks);
+  assert.deepEqual(human.footprint,pelican.footprint);
+  assert.deepEqual(human.modes,['orbit','chase','side','cine','pov']);
+  assert.deepEqual(human.modes,pelican.modes);
+  assert.equal(human.checks.jump.airborne,true);assert.equal(human.checks.land.airborne,false);
+  assert.equal(human.checks.trick.tricks,1);assert.equal(human.checks.bell.bells,1);
+  assert.equal(human.checks.default.pedaling,true);assert.equal(human.checks.pedal.pedaling,true);assert.equal(human.checks.released.pedaling,false);
+  assert(human.checks.left.lane<human.checks.released.lane);
+  assert(human.checks.brake.speed<human.checks.left.speed);
+  assert.equal(human.lengths.length,2);
+  for(const hit of human.lengths){assert(hit.nodes);assert.equal(hit.sole,0);assert(hit.hand<0.003);}
+  console.log(JSON.stringify({match:true,states:Object.keys(human.checks),modes:human.modes,contacts:human.lengths}));
+ }finally{if(b)await b.close();server.close();}
+})().catch(e=>{console.error(e);process.exitCode=1;});

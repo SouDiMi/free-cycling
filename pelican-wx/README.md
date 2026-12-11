@@ -25,3 +25,24 @@ node build.mjs
 此命令从本地原版检出获取固定提交，并打包至 `dist`。现有电脑已备好参考仓库。换电脑时，先把公开上游检出到固定版本并把 `PELICAN_UPSTREAM` 指向该目录，再安装本项目声明的版本化 Node 构建依赖。构建脚本会核对提交号，不加载线上网页。
 
 上游来源、边界和依赖许可见 [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt)，完整验收项见 [REFERENCE.md](REFERENCE.md)。生成包不上 Git，不做公开分发、微信 AppID 绑定或上线。
+
+
+## 人类旅行者原型（独立分支）
+
+当前分支默认构建人类版，旧版仍可从主分支 `0bb36fb` 打开。想在原型目录生成原版作对照时，在 PowerShell 中运行：
+
+```powershell
+$env:FREE_CYCLING_RIDER = 'pelican'
+node build.mjs
+Copy-Item dist/game.js "$env:TEMP/free-cycling-pelican-ab.js"
+Remove-Item Env:FREE_CYCLING_RIDER
+node build.mjs
+```
+
+用于回归的 `tests/rider-ab.cjs` 接收人类和鹈鹕两个 JS 包路径。在 Windows 上用 Microsoft Edge 运行，设置 `HUMAN_TEST_PLAYWRIGHT` 指向项目已用的 `playwright-core` 路径。
+
+```powershell
+node tests/rider-ab.cjs dist/game.js "$env:TEMP/free-cycling-pelican-ab.js"
+```
+
+此对照检验固定输入下的骑行状态和锚点；微信手机实际表现不在此测试范围内。

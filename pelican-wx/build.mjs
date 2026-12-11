@@ -19,7 +19,13 @@ const replace=(code,from,to)=>{if(!code.includes(from))throw Error('Pinned integ
 const local=p=>JSON.stringify(path.join(here,'src',p).replaceAll('\\','/'));
 const importer='import {adapter,pointerSurface,GuiStandIn as GUI} from '+local('platform.js')+';\n';
 const doc='const document=adapter.document;';
+const riderVariant=process.env.FREE_CYCLING_RIDER||'human';
+if(!['human','pelican'].includes(riderVariant))throw new Error('Expected FREE_CYCLING_RIDER=human or pelican');
 function adaptMain(code){
+ if(riderVariant==='human'){
+  code=replace(code,"import { createPelican } from './pelican.js';","import { createPelican } from './pelican.js';\nimport {createHumanRider} from "+local('human-rider.mjs')+";\nimport {BIKE_POINTS as HUMAN_BIKE_POINTS} from './bicycle.js';");
+  code=replace(code,'const pelican = createPelican();','const pelican = createHumanRider(createPelican(), HUMAN_BIKE_POINTS.saddle);');
+ }
  code=replace(code,"import GUI from 'lil-gui';",importer+'import {createOverlay} from '+local('overlay.js')+';\n');
  code=replace(code,'const Q = new URLSearchParams(location.search);',doc+"\nconst window=adapter.window, addEventListener=adapter.addEventListener, requestAnimationFrame=adapter.requestAnimationFrame;\nlet {width:innerWidth,height:innerHeight}=adapter.metrics();\nconst Q={has(k){return k==='q'},get(k){return k==='q'?'medium':null;}};");
  code=replace(code,"const isTouch = matchMedia('(pointer: coarse)').matches;","const isTouch = true;");
