@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {addAnimeStyle,toon} from './anime-rider-style.mjs';
 
 const vec = (x=0,y=0,z=0) => new T.Vector3(x,y,z);
 const up = vec(0,1,0);
@@ -34,15 +35,14 @@ export function createHumanRider(reference,saddle) {
   root.add(legacy);
 
   const model=new T.Group();
-  model.name='Free Cycling / traveler prototype';
+  model.name='Free Cycling / anime traveler';
   root.add(model);
   const ball=new T.SphereGeometry(1,14,9);
-  const tube=new T.CylinderGeometry(0.77,1,1,10);
-  const mat=color=>new T.MeshStandardMaterial({color,roughness:0.86});
-  const jacket=mat(0xad5636), sleeve=mat(0x92442b), cloth=mat(0x403f38);
-  const denim=mat(0x2d3c48), rubber=mat(0x25292c), canvas=mat(0xe3d8be);
-  const skin=mat(0xba8769), hair=mat(0x3d2d26), lid=mat(0xcfa34e), strap=mat(0x5b4e3a);
-  const glass=mat(0x282729);
+  const tube=new T.CylinderGeometry(0.83,1,1,18);
+  const shirt=toon(0x395282,{side:T.DoubleSide});
+  const sleeve=toon(0x354b77), cuff=toon(0x56668d), tee=toon(0xefe2cb);
+  const denim=toon(0xa68a6e), rubber=toon(0xe6dbca), canvas=toon(0x28364b);
+  const skin=toon(0xe4ae8c), dark=toon(0x222535), ink=toon(0x383b50);
   const hitMeshes=[];
   function mesh(parent,geometry,material,x,y,z,sx,sy,sz,hit=true) {
     const obj=new T.Mesh(geometry,material);
@@ -63,38 +63,21 @@ export function createHumanRider(reference,saddle) {
   const torso=new T.Group(), face=new T.Group();
   model.add(torso,face);
   ellipse(torso,denim,0,0,0,0.119,0.092,0.163);
-  ellipse(torso,jacket,0.012,0.235,0,0.117,0.265,0.168);
-  ellipse(torso,jacket,0.011,0.37,0,0.112,0.111,0.194);
-  ellipse(torso,cloth,0.014,0.457,0,0.073,0.055,0.087);
-  ellipse(torso,skin,0.024,0.51,0,0.048,0.065,0.053);
-  const pack=ellipse(torso,strap,-0.117,0.24,0,0.053,0.152,0.108);
-  pack.rotation.x=-0.15;
-  const sling=ellipse(torso,strap,0.113,0.26,0,0.011,0.154,0.017);
-  sling.rotation.x=-0.46;
+  const anime=addAnimeStyle(torso,face,mesh,ellipse,{shirt,tee,skin,dark,ink});
   const knot=new T.Object3D();
   model.add(knot);
-  ellipse(face,hair,-0.025,0.029,0,0.087,0.089,0.074);
-  ellipse(face,skin,0.014,-0.006,0,0.080,0.084,0.068);
-  ellipse(face,skin,0.081,-0.005,0,0.027,0.023,0.020);
-  const helmet=ellipse(face,lid,-0.005,0.068,0,0.109,0.057,0.090);
-  const specs=[];
-  for(const s of [-1,1]){
-    ellipse(face,skin,-0.002,-0.017,s*0.063,0.024,0.029,0.014);
-    specs.push(ellipse(face,glass,0.063,0.016,s*0.044,0.019,0.022,0.029));
-  }
-
   const limbs=[-1,1].map((s)=>({
     s, hip:vec(), knee:vec(), ankle:vec(), shoulder:vec(), elbow:vec(), wrist:vec(),
     solePoint:vec(), gripPoint:vec(), extend:vec(), legBend:vec(1,0,s*0.19), armBend:vec(-0.1,-0.96,s*0.68),
-    thigh:limb(denim,0.072), shin:limb(denim,0.053), elbowBall:ellipse(model,sleeve,0,0,0,0.047,0.046,0.046),
-    upper:limb(jacket,0.055), fore:limb(sleeve,0.045),
+    thigh:limb(denim,0.072), shin:limb(denim,0.053), elbowBall:ellipse(model,skin,0,0,0,0.047,0.046,0.046),
+    upper:limb(sleeve,0.058), fore:limb(skin,0.038), cuff:limb(cuff,0.049), kneeCloth:ellipse(model,denim,0,0,0,0.056,0.062,0.059),
     palm:ellipse(model,skin,0,0,0,0.047,0.034,0.037),
     boot:new T.Group(),
   }));
   for(const L of limbs) {
     model.add(L.boot);
-    ellipse(L.boot,rubber,0,0.018,0,0.119,0.018,0.052);
-    ellipse(L.boot,canvas,-0.017,0.045,0,0.105,0.033,0.050);
+    ellipse(L.boot,rubber,0,0.015,0,0.117,0.015,0.052);
+    ellipse(L.boot,canvas,-0.008,0.040,0,0.107,0.032,0.051);
   }
   const torsoPoint=(out,x,y,z)=>out.set(x,y,z).applyMatrix4(torso.matrix);
   const neckPos=vec();
@@ -115,8 +98,7 @@ export function createHumanRider(reference,saddle) {
     face.position.copy(neckPos);
     face.position.y+=0.065;
     face.rotation.copy(reference.head.rotation);
-    helmet.visible=ctx.helmet;
-    for(const lens of specs)lens.visible=ctx.glasses;
+    anime.update(dt,ctx.speed);
 
     for(const L of limbs){
       const side=L.s<0?'L':'R';
@@ -129,7 +111,7 @@ export function createHumanRider(reference,saddle) {
       L.ankle.set(-0.061,0.083,0).applyAxisAngle(upZ,pitch).add(L.boot.position);
       solveContact(L.hip,L.ankle,HUMAN_RIG.thigh,HUMAN_RIG.shin,L.legBend,L.knee);
       setLimb(L.thigh,L.hip,L.knee,0.072);
-      setLimb(L.shin,L.knee,L.ankle,0.053);
+      setLimb(L.shin,L.knee,L.ankle,0.053); L.kneeCloth.position.copy(L.knee);
 
       torsoPoint(L.shoulder,0,0.374,L.s*0.170);
       L.gripPoint.copy(grips[side]);
@@ -137,13 +119,14 @@ export function createHumanRider(reference,saddle) {
       L.extend.set(0.075,-0.075+Math.sin(t*2.6)*0.037+airborne*0.045,L.s*0.478).add(L.shoulder);
       L.wrist.copy(g).lerp(L.extend,k);
       solveContact(L.shoulder,L.wrist,HUMAN_RIG.upperArm,HUMAN_RIG.forearm,L.armBend,L.elbow);
-      setLimb(L.upper,L.shoulder,L.elbow,0.055);
-      setLimb(L.fore,L.elbow,L.wrist,0.045);
+      setLimb(L.upper,L.shoulder,L.elbow,0.057);
+      setLimb(L.fore,L.elbow,L.wrist,0.038);
+      setLimb(L.cuff,L.extend.copy(L.elbow).lerp(L.shoulder,0.12),L.elbow,0.051);
       L.elbowBall.position.copy(L.elbow);
       L.palm.position.copy(L.wrist);
     }
   }
-  return {...reference, update, knot, hitMeshes, human:{model,legacy,cameraReference:reference.head,limbs}};
+  return {...reference, update, knot, hitMeshes, human:{model,legacy,cameraReference:reference.head,limbs,wind:anime.state,clothes:anime.over,hair:anime.strands}};
 }
 
 const upZ=vec(0,0,1);

@@ -25,6 +25,9 @@ function adaptMain(code){
  if(riderVariant==='human'){
   code=replace(code,"import { createPelican } from './pelican.js';","import { createPelican } from './pelican.js';\nimport {createHumanRider} from "+local('human-rider.mjs')+";\nimport {BIKE_POINTS as HUMAN_BIKE_POINTS} from './bicycle.js';");
   code=replace(code,'const pelican = createPelican();','const pelican = createHumanRider(createPelican(), HUMAN_BIKE_POINTS.saddle);');
+  code=replace(code,'    crankAngle: S.crank,','    crankAngle: S.crank, speed: S.speed,');
+  // The approved look has no scarf; the reference build is unchanged.
+  code=replace(code,'if (settings.scarf) {','scarf.mesh.visible=false;\n  if (settings.scarf && !pelican.human) {');
  }
  code=replace(code,"import GUI from 'lil-gui';",importer+'import {createOverlay} from '+local('overlay.js')+';\n');
  code=replace(code,'const Q = new URLSearchParams(location.search);',doc+"\nconst window=adapter.window, addEventListener=adapter.addEventListener, requestAnimationFrame=adapter.requestAnimationFrame;\nlet {width:innerWidth,height:innerHeight}=adapter.metrics();\nconst Q={has(k){return k==='q'},get(k){return k==='q'?'medium':null;}};");

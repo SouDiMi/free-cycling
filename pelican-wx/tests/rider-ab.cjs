@@ -33,9 +33,9 @@ window.wx={getWindowInfo:metrics,getSystemInfoSync:metrics,createCanvas:()=>cv,c
     const {S,settings,pelican,jump,trick,ringBell,setCamMode,bike}=window.__pelican;
     const fields=['time','speed','distance','lane','crank','pedaling','airborne','trick','jumps','tricks','bells','fish','vy','gear'];
     const renderer=window.__pelican.renderer; renderer.render=()=>{}; // Browser simulator visual validation is separate.
-    const checks={}, footprint=[], lengths=[], modes=[];
+    const checks={}, footprint=[], lengths=[], modes=[], poses=[];
     const clamp=x=>Math.round(x*1e9)/1e9;
-    const sample=(label,n)=>{window.step(n);checks[label]=Object.fromEntries(fields.map(k=>[k,typeof S[k]==='number'?clamp(S[k]):S[k]])); const q=pelican.mouth.position.clone();pelican.mouth.getWorldPosition(q);footprint.push(['mouth',...q.toArray().map(clamp)]);pelican.head.getWorldPosition(q);footprint.push(['head',...q.toArray().map(clamp)]);};
+    const sample=(label,n)=>{window.step(n);checks[label]=Object.fromEntries(fields.map(k=>[k,typeof S[k]==='number'?clamp(S[k]):S[k]])); const q=pelican.mouth.position.clone();pelican.mouth.getWorldPosition(q);footprint.push(['mouth',...q.toArray().map(clamp)]);pelican.head.getWorldPosition(q);footprint.push(['head',...q.toArray().map(clamp)]); if(pelican.human)poses.push(pelican.human.limbs.flatMap(L=>[L.hip,L.knee,L.ankle,L.shoulder,L.elbow,L.wrist].flatMap(v=>v.toArray().map(clamp))));};
     const tap=(x,y)=>{window.touch('start',x,y);window.touch('end',x,y);};
     window.step(1);tap(422,240);sample('default',12);
     window.touch('start',760,271);sample('pedal',25);window.touch('end',760,271);
@@ -53,14 +53,29 @@ window.wx={getWindowInfo:metrics,getSystemInfoSync:metrics,createCanvas:()=>cv,c
          hand:d(L.palm.position,L.gripPoint),nodes:[L.knee,L.ankle,L.wrist,L.elbow].every(v=>[v.x,v.y,v.z].every(Number.isFinite))});
      }
     }
-    return {checks,footprint,modes,lengths};
+    let wind=null;
+    if(pelican.human?.wind){
+     const h=pelican.human, slowDown=[];
+     const snap=()=>({amount:h.wind.amount,phase:h.wind.phase,
+      hem:Array.from(h.clothes.geometry.attributes.position.array.slice(24,27)),
+      hair:h.hair[2].o.rotation.z});
+     const sampleAt=speed=>{S.speed=settings.cruise=speed;window.step(160);return snap();};
+     const idle=sampleAt(0),slow=sampleAt(3),cruise=sampleAt(7),fast=sampleAt(13);
+     window.step(1);const flutter=snap();
+     S.paused=true;window.step(8);const paused=snap();S.paused=false;
+     S.speed=settings.cruise=0;
+     for(let i=0;i<3;i++){window.step(10);slowDown.push(snap().amount);}
+     const settled=sampleAt(0);
+     wind={idle,slow,cruise,fast,flutter,paused,slowDown,settled};
+    }
+    return {checks,footprint,modes,lengths,poses,wind};
    });
    assert.deepEqual(errors,[]);
    await p.close();
   }
   const {human,pelican}=samples; if(process.env.DEBUG_RIDER_AB)console.log(JSON.stringify(samples));
   assert.deepEqual(human.checks,pelican.checks);
-  assert.deepEqual(human.footprint,pelican.footprint);
+  assert.deepEqual(human.footprint,pelican.footprint); if(pelican.poses.length)assert.deepEqual(human.poses,pelican.poses);
   assert.deepEqual(human.modes,['orbit','chase','side','cine','pov']);
   assert.deepEqual(human.modes,pelican.modes);
   assert.equal(human.checks.jump.airborne,true);assert.equal(human.checks.land.airborne,false);
@@ -70,6 +85,18 @@ window.wx={getWindowInfo:metrics,getSystemInfoSync:metrics,createCanvas:()=>cv,c
   assert(human.checks.brake.speed<human.checks.left.speed);
   assert.equal(human.lengths.length,2);
   for(const hit of human.lengths){assert(hit.nodes);assert.equal(hit.sole,0);assert(hit.hand<0.003);}
-  console.log(JSON.stringify({match:true,states:Object.keys(human.checks),modes:human.modes,contacts:human.lengths}));
+  if(process.env.REQUIRE_RIDER_WIND)assert(human.wind,'Speed-varying appearance must be present');
+  if(human.wind){
+   const {idle,slow,cruise,fast,flutter,paused,slowDown,settled}=human.wind;
+   assert(idle.amount<0.001 && slow.amount>0.08 && slow.amount<0.2);
+   assert(cruise.amount>0.5 && cruise.amount<0.65 && fast.amount>0.97);
+   assert(fast.hem[0]<cruise.hem[0] && cruise.hem[0]<slow.hem[0] && slow.hem[0]<idle.hem[0]);
+   assert(fast.hem[1]>idle.hem[1]+0.07 && fast.hair>idle.hair+0.14);
+   assert.notDeepEqual(fast.hem,flutter.hem);
+   assert.deepEqual(paused,flutter);
+   assert(slowDown[0]<fast.amount && slowDown[0]>slowDown[1] && slowDown[1]>slowDown[2] && slowDown[2]>0.25);
+   assert(settled.amount<0.005);
+  }
+  console.log(JSON.stringify({match:true,poses:pelican.poses.length,states:Object.keys(human.checks),modes:human.modes,contacts:human.lengths,wind:human.wind}));
  }finally{if(b)await b.close();server.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});
